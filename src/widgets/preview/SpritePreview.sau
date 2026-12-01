@@ -73,7 +73,7 @@ export class SpritePreview extends View
     fn tick(el: Element, dt: float) -> nil
         if self.playing and #self.frames > 1 then
             el.data.scratch.clock = ((el.data.scratch.clock as float?) ?? 0.0) + dt
-            Repaint.request()
+            el.markNeedsPaint()
         end
     end
 

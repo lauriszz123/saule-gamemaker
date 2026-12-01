@@ -42,6 +42,7 @@ export class PixelReadout extends View
 
     fn paint(el: Element, x: float, y: float) -> nil
         local c = self.cursor
+        c.watch(el)
         local where = ""
 
         if c.inside and c.x >= 0 and c.y >= 0 and c.x < self.width and c.y < self.height then

@@ -9,7 +9,11 @@ from ResizeGrip import *
 ---
 --- An inactive window is washed out with `Tint` but stays usable. A press
 --- anywhere in it, including on a control inside, calls `onActivate` and still
---- reaches the control. Minimised, the window is only its title bar. Maximised,
+--- reaches the control. The content is kept as a picture (`.lazy()`), so moving
+--- the window, or repainting what is around it, doesn't draw the content again
+--- until something in it changes. Views inside that change what they paint
+--- without a rebuild must say so with `el.markNeedsPaint()`, not
+--- `Repaint.request()`. Minimised, the window is only its title bar. Maximised,
 --- it has no grip.
 export class MdiWindow extends View
     frame: MdiFrame
@@ -76,7 +80,7 @@ export class MdiWindow extends View
 
         local body = Edges(
             fill: Palette.chrome,
-            child: Tint(color: wash, child: (frame.content ?? Frame()).clipped())
+            child: Tint(color: wash, child: (frame.content ?? Frame()).clipped().lazy())
         )
 
         local column = VStack(alignment: StackAlignment.Fill) do

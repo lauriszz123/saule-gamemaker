@@ -12,6 +12,8 @@ export class EditorApp extends App
 
         self.editor = Editor()
         IconFont.setFontPath(AppInfo.iconFont)
+
+        AppLoop.partial = true
     end
 
     fn body() -> Scene

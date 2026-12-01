@@ -6,9 +6,9 @@ from widgets.preview.ImageRegion import *
 
 --- Where the pointer is on a `PixelCanvas`, shared with whatever reports it, such as `PixelReadout`.
 ---
---- The canvas writes to it on every pointer move and paint, so readers see the
---- current values without rebuilding. Create one, keep it across rebuilds, and
---- pass it to both.
+--- The canvas writes to it on every pointer move and paint, and marks every
+--- view that `watch`es it for repainting, so readers stay current without
+--- rebuilding. Create one, keep it across rebuilds, and pass it to both.
 export class PixelCursor
     x: integer
     y: integer
@@ -17,12 +17,42 @@ export class PixelCursor
     --- The magnification on screen, which is what `zoom: 0` (fit) worked out to.
     zoom: integer
 
+    local watchers: Element[]
+
     --- A cursor at (0, 0), outside the image, at 1×.
     fn init()
         self.x = 0
         self.y = 0
         self.inside = false
         self.zoom = 1
+        self.watchers = {}
+    end
+
+    --- Repaints `element` whenever the cursor changes. Call it from the reader's `paint`; repeated calls are free.
+    ---
+    --- @param element The element that paints from this cursor.
+    fn watch(element: Element) -> nil
+        for watcher in self.watchers do
+            if watcher == element then
+                return
+            end
+        end
+
+        self.watchers[#self.watchers + 1] = element
+    end
+
+    --- Marks every watching element for repainting, and forgets the ones no longer on screen.
+    fn changed() -> nil
+        local live: Element[] = {}
+
+        for watcher in self.watchers do
+            if watcher.isMounted() then
+                watcher.markNeedsPaint()
+                live[#live + 1] = watcher
+            end
+        end
+
+        self.watchers = live
     end
 end
 
@@ -209,7 +239,8 @@ export class PixelCanvas extends View
             c.inside = inside
 
             if changed then
-                Repaint.request()
+                el.markNeedsPaint()
+                c.changed()
 
                 if held != 0 then
                     self.onDrag(px, py)
@@ -228,7 +259,7 @@ export class PixelCanvas extends View
 
             scratch.button = event.button
             self.onPress(px, py, event.button)
-            Repaint.request()
+            el.markNeedsPaint()
 
             return true
         end
@@ -237,7 +268,7 @@ export class PixelCanvas extends View
             if held != 0 and event.button == held then
                 scratch.button = 0
                 self.onRelease()
-                Repaint.request()
+                el.markNeedsPaint()
             end
 
             return false

@@ -144,13 +144,13 @@ export class MdiRelayout
         self.element = element
     end
 
-    --- Marks the area for layout and requests a repaint. Does nothing before the area has been laid out once.
+    --- Marks the area for layout and requests a frame. Only the windows that moved are repainted. Does nothing before the area has been laid out once.
     fn relayout() -> nil
         local element = self.element
 
         if element != nil then
             element!.markNeedsLayout()
-            Repaint.request()
+            Repaint.requestMarked()
         end
     end
 end
