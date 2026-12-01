@@ -9,29 +9,37 @@ from views.resources import *
 
 export class MainWindow extends StatefulView
     editor: Editor
+    appName: string
 
-    fn init(editor: Editor, key: string? = nil)
+    fn init(editor: Editor, appName: string = "Saule Maker", key: string? = nil)
         self.super(key)
 
         self.editor = editor
+        self.appName = appName
     end
 
     fn createState() -> State?
-        return MainWindowState(self.editor)
+        return MainWindowState(self.editor, self.appName)
     end
 end
 
 class MainWindowState extends State
     local editor: Editor
+    local appName: string
+    local prompts: FilePrompts
     local commands: Commands
     local listener: integer
+    local shownTitle: string
 
-    fn init(editor: Editor)
+    fn init(editor: Editor, appName: string)
         self.super()
 
         self.editor = editor
-        self.commands = Commands(editor, () => App.quit())
+        self.appName = appName
+        self.prompts = FilePrompts()
+        self.commands = Commands(editor, () => App.quit(), self.prompts)
         self.listener = 0
+        self.shownTitle = ""
     end
 
     fn initState() -> nil
@@ -40,6 +48,106 @@ class MainWindowState extends State
         end
 
         self.listener = self.editor.changed.connect(refresh)
+
+        App.onCloseRequest(fn() -> boolean
+            if not self.editor.modified then
+                return true
+            end
+
+            self.commands.whenSaved(() => App.quit())
+
+            return false
+        end)
+    end
+
+    local fn showTitle() -> nil
+        local title = self.editor.projectName()
+
+        if self.editor.modified then
+            title = title .. "*"
+        end
+
+        local running = self.editor.runner.label()
+        if running != "" then
+            title = title .. " [" .. running .. "]"
+        end
+
+        title = title .. " - " .. self.appName
+
+        if title != self.shownTitle then
+            self.shownTitle = title
+            Window.setTitle(title)
+        end
+    end
+
+    local fn connectPrompts(context: BuildContext) -> nil
+        local appName = self.appName
+        local prompts = self.prompts
+
+        prompts.open = fn(folder: string, done: fn(string) -> nil) -> nil
+            openFileDialog(
+                context,
+                title: "Open Game",
+                folder: folder,
+                extensions: {ProjectFile.extension},
+                onOpen: done
+            )
+        end
+
+        prompts.save = fn(folder: string, name: string, done: fn(string) -> nil) -> nil
+            openFileDialog(
+                context,
+                title: "Save Game As",
+                folder: folder,
+                extensions: {ProjectFile.extension},
+                saving: true,
+                name: name,
+                onOpen: done
+            )
+        end
+
+        prompts.unsaved = fn(name: string, done: fn(UnsavedChoice) -> nil) -> nil
+            openChoiceDialog(
+                context,
+                title: appName,
+                message: "Save changes to " .. name .. " first?",
+                choices: {"Save", "Don't Save", "Cancel"},
+                glyph: Glyphs.saveGame
+            ) do (index: integer)
+                if index == 1 then
+                    done(UnsavedChoice.Save)
+                elseif index == 2 then
+                    done(UnsavedChoice.Discard)
+                else
+                    done(UnsavedChoice.Cancel)
+                end
+            end
+        end
+
+        prompts.ask = fn(
+            title: string,
+            message: string,
+            choices: string[],
+            done: fn(integer) -> nil
+        ) -> nil
+            openChoiceDialog(
+                context,
+                title: title,
+                message: message,
+                choices: choices,
+                width: 560.0,
+                height: 240.0,
+                onChoice: done
+            )
+        end
+
+        prompts.tell = fn(title: string, message: string) -> nil
+            openChoiceDialog(context, title: title, message: message, choices: {"OK"})
+        end
+    end
+
+    fn tick(dt: float) -> nil
+        self.editor.runner.poll()
     end
 
     fn dispose() -> nil
@@ -49,6 +157,9 @@ class MainWindowState extends State
     fn body(context: BuildContext) -> View
         local editor = self.editor
         local commands = self.commands
+
+        self.connectPrompts(context)
+        self.showTitle()
 
         local layout = VStack(alignment: StackAlignment.Fill) do
             MainMenu(editor, commands)

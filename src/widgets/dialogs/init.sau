@@ -2,3 +2,4 @@ export from FileEntry import *
 export from DialogFrame import *
 export from FileDialog import *
 export from TextDialog import *
+export from ChoiceDialog import *

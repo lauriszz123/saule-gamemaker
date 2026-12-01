@@ -1,0 +1,89 @@
+export class RoomInstance
+    id: integer
+    objectId: integer
+    x: integer
+    y: integer
+
+    fn init(objectId: integer, x: integer, y: integer)
+        self.id = 0
+        self.objectId = objectId
+        self.x = x
+        self.y = y
+    end
+end
+
+export class RoomData
+    caption: string
+    width: integer
+    height: integer
+    speed: integer
+    persistent: boolean
+    background: integer
+    start: boolean
+
+    snapX: integer
+    snapY: integer
+    showGrid: boolean
+
+    instances: RoomInstance[]
+
+    local nextInstanceId: integer
+
+    fn init()
+        self.caption = ""
+        self.width = 640
+        self.height = 480
+        self.speed = 30
+        self.persistent = false
+        self.background = 0xFFC0C0C0
+        self.start = false
+        self.snapX = 16
+        self.snapY = 16
+        self.showGrid = true
+        self.instances = {}
+        self.nextInstanceId = 1
+    end
+
+    fn add(instance: RoomInstance) -> RoomInstance
+        instance.id = self.nextInstanceId
+        self.nextInstanceId += 1
+        self.instances[#self.instances + 1] = instance
+
+        return instance
+    end
+
+    fn find(id: integer) -> RoomInstance?
+        for instance in self.instances do
+            if instance.id == id then
+                return instance
+            end
+        end
+
+        return nil
+    end
+
+    fn remove(id: integer) -> boolean
+        for i = 1, #self.instances do
+            if self.instances[i].id == id then
+                Table.remove(self.instances, i)
+
+                return true
+            end
+        end
+
+        return false
+    end
+
+    fn forget(objectId: integer) -> integer
+        local removed = 0
+
+        for i = #self.instances, 1, -1 do
+            if self.instances[i].objectId == objectId then
+                Table.remove(self.instances, i)
+                removed += 1
+            end
+        end
+
+        return removed
+    end
+end

@@ -4,6 +4,8 @@ from Document import *
 from Workspace import *
 from SpriteImporter import *
 from ObjectReport import *
+from ProjectFile import *
+from GameRunner import *
 
 export class Editor
     project: GameProject
@@ -20,6 +22,12 @@ export class Editor
 
     recentColors: integer[]
 
+    projectPath: string?
+
+    modified: boolean
+
+    runner: GameRunner
+
     local projectListener: integer
 
     fn init()
@@ -31,22 +39,331 @@ export class Editor
         self.expanded = {}
         self.imageFolder = Assets.resolve("assets/samples")
         self.recentColors = {}
+        self.projectPath = nil
+        self.modified = false
+        self.runner = GameRunner()
+        self.runner.onPhase = () => self.changed.emit()
 
-        self.projectListener = self.project.changed.connect(() => self.changed.emit())
+        self.projectListener = self.project.changed.connect(() => self.projectChanged())
         self.workspace.changed.connect(() => self.changed.emit())
     end
 
     fn newGame() -> nil
+        self.replaceProject(GameProject(), nil)
+    end
+
+    fn projectName() -> string
+        local path = self.projectPath
+
+        if path == nil then
+            return "untitled"
+        end
+
+        return ProjectFile.baseName(path!)
+    end
+
+    fn projectFolder() -> string
+        local path = self.projectPath
+
+        if path == nil then
+            return Os.getenv("HOME") ?? Os.cwd()
+        end
+
+        return ProjectFile.folderOf(ProjectFile.folderOf(path!))
+    end
+
+    fn saveTo(path: string) -> string?
+        local target = path
+
+        if not String.ends(String.lower(target), ProjectFile.extension) then
+            local name = ProjectFile.baseName(target)
+            target = target .. "/" .. name .. ProjectFile.extension
+        end
+
+        self.project.name = ProjectFile.baseName(target)
+
+        local problem = ProjectFile.save(self.project, target)
+
+        if problem != nil then
+            return problem
+        end
+
+        self.projectPath = target
+        self.modified = false
+        self.changed.emit()
+
+        return nil
+    end
+
+    fn save() -> string?
+        local path = self.projectPath
+
+        if path == nil then
+            return "The project has no file yet."
+        end
+
+        return self.saveTo(path!)
+    end
+
+    fn openFrom(path: string) -> string?
+        local project: GameProject?, problem: string = ProjectFile.load(path)
+
+        if project == nil then
+            return problem
+        end
+
+        self.replaceProject(project!, path)
+
+        for kind in ResourceKinds.all() do
+            if #project!.all(kind) > 0 then
+                self.expanded[NodeIds.folder(kind)] = true
+            end
+        end
+
+        self.changed.emit()
+
+        return nil
+    end
+
+    local fn replaceProject(project: GameProject, path: string?) -> nil
         self.project.changed.disconnect(self.projectListener)
 
-        self.project = GameProject()
-        self.projectListener = self.project.changed.connect(() => self.changed.emit())
+        self.project = project
+        self.projectListener = self.project.changed.connect(() => self.projectChanged())
+        self.projectPath = path
+        self.modified = false
 
         self.selectedNode = nil
         self.selectedResource = 0
         self.expanded = {}
 
         self.workspace.closeAll()
+        self.changed.emit()
+    end
+
+    local fn projectChanged() -> nil
+        self.modified = true
+        self.changed.emit()
+    end
+
+    fn runGame() -> nil
+        local path = self.projectPath
+
+        if path == nil then
+            return
+        end
+
+        self.runner.start(
+            self.project,
+            path!,
+            Assets.resolve("assets/runtime"),
+            Assets.resolve("saule.lock")
+        )
+    end
+
+    fn openProblem(problem: BuildProblem) -> nil
+        if problem.resourceId == 0 then
+            return
+        end
+
+        if problem.eventId != 0 then
+            self.openEventScript(problem.resourceId, problem.eventId)
+        else
+            self.openResource(problem.resourceId)
+        end
+    end
+
+    fn setResourceCode(id: integer, code: string) -> nil
+        local resource = self.project.find(id)
+
+        if resource == nil or resource!.code == code then
+            return
+        end
+
+        if resource!.kind == ResourceKind.Script or resource!.kind == ResourceKind.Room then
+            resource!.code = code
+            self.project.touch()
+        end
+    end
+
+    fn room(id: integer) -> RoomData?
+        return self.project.room(id)
+    end
+
+    fn setRoomSettings(
+        id: integer,
+        caption: string,
+        width: integer,
+        height: integer,
+        speed: integer,
+        persistent: boolean
+    ) -> nil
+        local room = self.room(id)
+
+        if room == nil then
+            return
+        end
+
+        room!.caption = caption
+        room!.width = Math.clamp(width, 1, 100000)
+        room!.height = Math.clamp(height, 1, 100000)
+        room!.speed = Math.clamp(speed, 1, 9999)
+        room!.persistent = persistent
+        self.project.touch()
+    end
+
+    fn setRoomStart(id: integer, on: boolean) -> nil
+        if self.room(id) == nil then
+            return
+        end
+
+        for resource in self.project.all(ResourceKind.Room) do
+            resource.room?.start = false
+        end
+
+        self.room(id)!.start = on
+        self.project.touch()
+    end
+
+    fn startRoom() -> Resource?
+        local rooms = self.project.all(ResourceKind.Room)
+
+        for resource in rooms do
+            if resource.room?.start == true then
+                return resource
+            end
+        end
+
+        return rooms[1]
+    end
+
+    fn setRoomBackground(id: integer, argb: integer) -> nil
+        local room = self.room(id)
+
+        if room != nil and room!.background != argb then
+            room!.background = argb
+            self.project.touch()
+        end
+    end
+
+    fn setRoomSnap(id: integer, snapX: integer, snapY: integer, showGrid: boolean) -> nil
+        local room = self.room(id)
+
+        if room == nil then
+            return
+        end
+
+        room!.snapX = Math.clamp(snapX, 1, 1024)
+        room!.snapY = Math.clamp(snapY, 1, 1024)
+        room!.showGrid = showGrid
+        self.project.touch()
+    end
+
+    fn addRoomInstance(id: integer, objectId: integer, x: integer, y: integer) -> integer
+        local room = self.room(id)
+
+        if room == nil or self.object(objectId) == nil then
+            return 0
+        end
+
+        local instance = room!.add(RoomInstance(objectId, x, y))
+        self.project.touch()
+
+        return instance.id
+    end
+
+    fn moveRoomInstance(id: integer, instanceId: integer, x: integer, y: integer) -> nil
+        local instance = self.room(id)?.find(instanceId)
+
+        if instance == nil or (instance!.x == x and instance!.y == y) then
+            return
+        end
+
+        instance!.x = x
+        instance!.y = y
+        self.project.touch()
+    end
+
+    fn removeRoomInstance(id: integer, instanceId: integer) -> nil
+        local room = self.room(id)
+
+        if room != nil and room!.remove(instanceId) then
+            self.project.touch()
+        end
+    end
+
+    fn clearRoomInstances(id: integer) -> nil
+        local room = self.room(id)
+
+        if room != nil and #room!.instances > 0 then
+            room!.instances = {}
+            self.project.touch()
+        end
+    end
+
+    fn instanceBounds(instance: RoomInstance) -> (integer, integer, integer, integer)
+        local spriteId = self.object(instance.objectId)?.spriteId ?? 0
+        local sprite = self.sprite(spriteId)
+
+        if sprite == nil or sprite!.count() == 0 then
+            return instance.x, instance.y, 16, 16
+        end
+
+        return instance.x - sprite!.originX, instance.y - sprite!.originY, sprite!.width(), sprite!.height()
+    end
+
+    fn roomDrawOrder(id: integer) -> RoomInstance[]
+        local room = self.room(id)
+        local order: RoomInstance[] = {}
+
+        if room == nil then
+            return order
+        end
+
+        local position: table<integer, integer> = {}
+
+        for i = 1, #room!.instances do
+            local instance = room!.instances[i]
+            order[#order + 1] = instance
+            position[instance.id] = i
+        end
+
+        Table.sort(order, fn(a: RoomInstance, b: RoomInstance) -> boolean
+            local da = self.object(a.objectId)?.depth ?? 0
+            local db = self.object(b.objectId)?.depth ?? 0
+
+            if da != db then
+                return da > db
+            end
+
+            return (position[a.id] ?? 0) < (position[b.id] ?? 0)
+        end)
+
+        return order
+    end
+
+    fn instanceAt(id: integer, x: integer, y: integer) -> RoomInstance?
+        local order = self.roomDrawOrder(id)
+
+        for i = #order, 1, -1 do
+            local instance = order[i]
+            local left: integer, top: integer, width: integer, height: integer = self.instanceBounds(
+                instance
+            )
+
+            if x >= left and y >= top and x < left + width and y < top + height then
+                return instance
+            end
+        end
+
+        return nil
+    end
+
+    fn setGameInformation(text: string) -> nil
+        if self.project.information != text then
+            self.project.information = text
+            self.project.touch()
+        end
     end
 
     fn createResource(kind: ResourceKind) -> Resource
@@ -596,7 +913,7 @@ export class Editor
 
     static fn windowSize(kind: ResourceKind) -> (float, float)
         if kind == ResourceKind.Room then
-            return 760.0, 520.0
+            return 920.0, 600.0
         elseif kind == ResourceKind.Object then
             return 780.0, 500.0
         elseif kind == ResourceKind.Script or kind == ResourceKind.Path then

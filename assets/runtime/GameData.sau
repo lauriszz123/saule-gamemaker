@@ -1,0 +1,284 @@
+from shine import Graphics, Image
+
+export class SpriteInfo
+    id: integer
+    originX: integer
+    originY: integer
+    frames: Image[]
+    files: string[]
+    width: integer
+    height: integer
+
+    fn init(id: integer, originX: integer, originY: integer)
+        self.id = id
+        self.originX = originX
+        self.originY = originY
+        self.frames = {}
+        self.files = {}
+        self.width = 0
+        self.height = 0
+    end
+
+    fn loadImages() -> string?
+        self.frames = {}
+
+        for file in self.files do
+            local image = Graphics.loadImage(file)
+
+            if image == nil then
+                return "Missing image " .. file
+            end
+
+            local w: integer, h: integer = image!.getDimensions()
+            self.width = w
+            self.height = h
+            self.frames[#self.frames + 1] = image!
+        end
+
+        return nil
+    end
+end
+
+export class ObjectInfo
+    id: integer
+    name: string
+    spriteId: integer
+    maskId: integer
+    visible: boolean
+    solid: boolean
+    depth: integer
+
+    fn init(id: integer, name: string)
+        self.id = id
+        self.name = name
+        self.spriteId = 0
+        self.maskId = 0
+        self.visible = true
+        self.solid = false
+        self.depth = 0
+    end
+end
+
+export class InstanceInfo
+    objectId: integer
+    x: integer
+    y: integer
+
+    fn init(objectId: integer, x: integer, y: integer)
+        self.objectId = objectId
+        self.x = x
+        self.y = y
+    end
+end
+
+export class RoomInfo
+    id: integer
+    name: string
+    caption: string
+    width: integer
+    height: integer
+    speed: integer
+    background: integer
+    start: boolean
+    instances: InstanceInfo[]
+
+    fn init(id: integer, name: string)
+        self.id = id
+        self.name = name
+        self.caption = ""
+        self.width = 640
+        self.height = 480
+        self.speed = 30
+        self.background = 0xFFC0C0C0
+        self.start = false
+        self.instances = {}
+    end
+end
+
+export class GameData
+    name: string
+    sprites: table<integer, SpriteInfo>
+    objects: table<integer, ObjectInfo>
+    rooms: RoomInfo[]
+
+    fn init()
+        self.name = "Game"
+        self.sprites = {}
+        self.objects = {}
+        self.rooms = {}
+    end
+
+    fn room(id: integer) -> RoomInfo?
+        for room in self.rooms do
+            if room.id == id then
+                return room
+            end
+        end
+
+        return nil
+    end
+
+    fn loadImages() -> string?
+        for id, sprite in self.sprites do
+            local problem = sprite.loadImages()
+
+            if problem != nil then
+                return problem
+            end
+        end
+
+        return nil
+    end
+
+    fn roomIndex(id: integer) -> integer
+        for i = 1, #self.rooms do
+            if self.rooms[i].id == id then
+                return i
+            end
+        end
+
+        return 0
+    end
+
+    fn startRoom() -> RoomInfo?
+        for room in self.rooms do
+            if room.start then
+                return room
+            end
+        end
+
+        return self.rooms[1]
+    end
+
+    static fn load(path: string) -> (GameData?, string)
+        local input = Io.open(path, IoMode.ReadBinary)
+
+        if input == nil then
+            return nil, "Couldn't open " .. path
+        end
+
+        local text = input!.read("a") ?? ""
+        input!.close()
+
+        local folder = path
+        local found = String.match(path, "^(.*)/[^/]*$")
+        if found != nil then
+            folder = found![1]
+        end
+
+        local data = GameData()
+        local sprite: SpriteInfo? = nil
+        local object: ObjectInfo? = nil
+        local room: RoomInfo? = nil
+        local lastId = 0
+        local lastKind = ""
+        local lastName = ""
+
+        for raw in String.split(text, "\n") do
+            local line = raw
+
+            if String.ends(line, "\r") then
+                line = String.sub(line, 1, -2)
+            end
+
+            local f = String.split(line, "\t")
+            local tag = f[1] ?? ""
+
+            if tag == "name" then
+                data.name = GameData.text(f, 2)
+            elseif tag == "resource" then
+                lastId = GameData.int(f, 2)
+                lastKind = f[3] ?? ""
+                lastName = GameData.text(f, 4)
+                sprite = nil
+                object = nil
+                room = nil
+            elseif tag == "sprite" and lastKind == "sprite" then
+                local info = SpriteInfo(lastId, GameData.int(f, 2), GameData.int(f, 3))
+
+                for i = 1, GameData.int(f, 6) do
+                    info.files[#info.files + 1] = folder .. "/sprites/" .. lastId .. "_" .. i .. ".png"
+                end
+
+                data.sprites[lastId] = info
+                sprite = info
+            elseif tag == "object" and lastKind == "object" then
+                local info = ObjectInfo(lastId, lastName)
+                info.spriteId = GameData.int(f, 2)
+                info.maskId = GameData.int(f, 3)
+                info.visible = (f[5] ?? "") == "1"
+                info.solid = (f[6] ?? "") == "1"
+                info.depth = GameData.int(f, 8)
+                data.objects[lastId] = info
+                object = info
+            elseif tag == "room" and lastKind == "room" then
+                local info = RoomInfo(lastId, lastName)
+                info.caption = GameData.text(f, 2)
+                info.width = Math.max(GameData.int(f, 3), 1)
+                info.height = Math.max(GameData.int(f, 4), 1)
+                info.speed = Math.max(GameData.int(f, 5), 1)
+                info.background = GameData.int(f, 7)
+                info.start = (f[11] ?? "") == "1"
+                data.rooms[#data.rooms + 1] = info
+                room = info
+            elseif tag == "instance" and room != nil then
+                room!.instances[#room!.instances + 1] = InstanceInfo(
+                    GameData.int(f, 2),
+                    GameData.int(f, 3),
+                    GameData.int(f, 4)
+                )
+            end
+        end
+
+        if #data.rooms == 0 then
+            return nil, "The game has no rooms."
+        end
+
+        return data, ""
+    end
+
+    static local fn int(fields: table<string>, index: integer) -> integer
+        local text = fields[index] ?? ""
+        local value = text as integer?
+
+        return value ?? 0
+    end
+
+    static local fn text(fields: table<string>, index: integer) -> string
+        local raw = fields[index] ?? ""
+
+        if String.indexOf(raw, "\\") == nil then
+            return raw
+        end
+
+        local parts: string[] = {}
+        local at = 1
+
+        while true do
+            local slash = String.indexOf(raw, "\\", at)
+
+            if slash == nil then
+                parts[#parts + 1] = String.sub(raw, at)
+
+                break
+            end
+
+            parts[#parts + 1] = String.sub(raw, at, slash! - 1)
+            local code = String.sub(raw, slash! + 1, slash! + 1)
+
+            if code == "t" then
+                parts[#parts + 1] = "\t"
+            elseif code == "n" then
+                parts[#parts + 1] = "\n"
+            elseif code == "r" then
+                parts[#parts + 1] = "\r"
+            else
+                parts[#parts + 1] = code
+            end
+
+            at = slash! + 2
+        end
+
+        return String.join("", parts)
+    end
+end

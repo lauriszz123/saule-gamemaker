@@ -1,0 +1,857 @@
+from model import *
+from ProjectFile import *
+
+export class SourceSpan
+    file: string
+    firstLine: integer
+    lineCount: integer
+    resourceId: integer
+    eventId: integer
+    label: string
+
+    fn init(
+        file: string,
+        firstLine: integer,
+        lineCount: integer,
+        resourceId: integer,
+        eventId: integer,
+        label: string
+    )
+        self.file = file
+        self.firstLine = firstLine
+        self.lineCount = lineCount
+        self.resourceId = resourceId
+        self.eventId = eventId
+        self.label = label
+    end
+
+    fn holds(file: string, line: integer) -> boolean
+        return file == self.file and line >= self.firstLine and line < self.firstLine + self.lineCount
+    end
+end
+
+export class BuildResult
+    folder: string
+    spans: SourceSpan[]
+    problem: string?
+    resourceId: integer
+
+    fn init(folder: string)
+        self.folder = folder
+        self.spans = {}
+        self.problem = nil
+        self.resourceId = 0
+    end
+
+    fn locate(file: string, line: integer) -> SourceSpan?
+        for span in self.spans do
+            if span.holds(file, line) then
+                return span
+            end
+        end
+
+        return nil
+    end
+
+    fn fail(problem: string, resourceId: integer = 0) -> BuildResult
+        self.problem = problem
+        self.resourceId = resourceId
+
+        return self
+    end
+end
+
+class SourceFile
+    name: string
+    lines: string[]
+
+    fn init(name: string)
+        self.name = name
+        self.lines = {}
+    end
+
+    fn add(line: string) -> nil
+        self.lines[#self.lines + 1] = line
+    end
+
+    fn code(text: string, resourceId: integer, eventId: integer, label: string, result: BuildResult) -> nil
+        local first = #self.lines + 1
+        local count = 0
+
+        for raw in String.split(text, "\n") do
+            local line = raw
+
+            if String.ends(line, "\r") then
+                line = String.sub(line, 1, -2)
+            end
+
+            self.add(line)
+            count += 1
+        end
+
+        result.spans[#result.spans + 1] = SourceSpan(
+            self.name,
+            first,
+            count,
+            resourceId,
+            eventId,
+            label
+        )
+    end
+
+    fn text() -> string
+        return String.join("\n", self.lines) .. "\n"
+    end
+end
+
+class Handler
+    event: ObjectEvent
+    method: string
+    ownerName: string
+
+    fn init(event: ObjectEvent, method: string, ownerName: string)
+        self.event = event
+        self.method = method
+        self.ownerName = ownerName
+    end
+end
+
+export class GameBuilder
+    static local keywords: string[] = {
+        "class",
+        "fn",
+        "if",
+        "else",
+        "elseif",
+        "true",
+        "false",
+        "nil",
+        "return",
+        "import",
+        "export",
+        "extends",
+        "implements",
+        "interface",
+        "enum",
+        "super",
+        "self",
+        "static",
+        "local",
+        "throw",
+        "try",
+        "catch",
+        "finally",
+        "for",
+        "while",
+        "repeat",
+        "until",
+        "break",
+        "continue",
+        "end",
+        "then",
+        "do",
+        "in",
+        "as",
+        "is",
+        "type",
+        "from",
+        "match",
+        "case",
+        "when",
+        "and",
+        "or",
+        "not",
+    }
+
+    static local reserved: string[] = {
+        "Main",
+        "runtime",
+        "game",
+        "main",
+        "Math",
+        "String",
+        "Table",
+        "Os",
+        "Io",
+        "Bytes",
+        "Project",
+        "Graphics",
+        "Keyboard",
+        "Mouse",
+        "Window",
+        "Timer",
+        "Image",
+        "other",
+    }
+
+    static fn folderFor(projectPath: string) -> string
+        return ProjectFile.folderOf(projectPath) .. "/.build"
+    end
+
+    static fn classOf(objectName: string) -> string
+        return objectName .. "_instance"
+    end
+
+    static fn build(
+        project: GameProject,
+        projectPath: string,
+        runtimeFolder: string,
+        lockFile: string
+    ) -> BuildResult
+        local folder = GameBuilder.folderFor(projectPath)
+        local result = BuildResult(folder)
+
+        if not ProjectFile.isFolder(runtimeFolder) then
+            return result.fail("The game runtime is missing from " .. runtimeFolder .. ".")
+        end
+
+        local problem: string?, resourceId: integer = GameBuilder.checkNames(
+            project,
+            GameBuilder.runtimeNames(runtimeFolder)
+        )
+
+        if problem != nil then
+            return result.fail(problem!, resourceId)
+        end
+
+        if #project.all(ResourceKind.Room) == 0 then
+            return result.fail(
+                "The game needs at least one room. Create one with Resources → Create Room."
+            )
+        end
+
+        for path in {folder .. "/src/runtime", folder .. "/assets"} do
+            if not ProjectFile.isFolder(path) and not Os.mkdir(path, true) then
+                return result.fail("Couldn't create the folder " .. path .. ".")
+            end
+        end
+
+        for stale in {"src/resources.sau", "src/scripts.sau"} do
+            if Os.exists(folder .. "/" .. stale) then
+                Os.remove(folder .. "/" .. stale)
+            end
+        end
+
+        if ProjectFile.isFolder(folder .. "/src/objects") then
+            for name in Os.list(folder .. "/src/objects") do
+                Os.remove(folder .. "/src/objects/" .. name)
+            end
+
+            Os.remove(folder .. "/src/objects")
+        end
+
+        local saved = ProjectFile.save(project, folder .. "/assets/game.smproj")
+
+        if saved != nil then
+            return result.fail(saved!)
+        end
+
+        for name in Os.list(runtimeFolder) do
+            if String.ends(name, ".sau") then
+                local copied = GameBuilder.copy(
+                    runtimeFolder .. "/" .. name,
+                    folder .. "/src/runtime/" .. name
+                )
+
+                if copied != nil then
+                    return result.fail(copied!)
+                end
+            end
+        end
+
+        local config = SourceFile("saule.config")
+        config.add("name: \"" .. GameBuilder.packageName(project.name) .. "\"")
+        config.add("version: \"0.1.0\"")
+        config.add("entry: \"src/main.sau\"")
+        config.add("src_dirs: [\"src\"]")
+        config.add("dependencies: [\"lauriszz123@saule-shine:main\"]")
+
+        local writes: table<string, string> = {}
+        writes["saule.config"] = config.text()
+        writes["src/game.sau"] = GameBuilder.gameFile(project, result).text()
+        writes["src/main.sau"] = GameBuilder.mainFile(project).text()
+
+        for path, text in writes do
+            local written = GameBuilder.write(folder .. "/" .. path, text)
+
+            if written != nil then
+                return result.fail(written!)
+            end
+        end
+
+        if Os.exists(lockFile) then
+            GameBuilder.copy(lockFile, folder .. "/saule.lock")
+        end
+
+        return result
+    end
+
+    static fn runtimeNames(runtimeFolder: string) -> table<string, boolean>
+        local names: table<string, boolean> = {}
+
+        if not ProjectFile.isFolder(runtimeFolder) then
+            return names
+        end
+
+        for file in Os.list(runtimeFolder) do
+            if String.ends(file, ".sau") then
+                local input = Io.open(runtimeFolder .. "/" .. file, IoMode.ReadBinary)
+
+                if input != nil then
+                    local text = input!.read("a") ?? ""
+                    input!.close()
+
+                    for line in String.split(text, "\n") do
+                        local found = String.match(line, "^export%s+fn%s+([%w_]+)") ?? String.match(
+                            line,
+                            "^export%s+class%s+([%w_]+)"
+                        ) ?? String.match(line, "^export%s+([%w_]+)%s*:")
+
+                        if found != nil then
+                            names[found![1]] = true
+                        end
+                    end
+                end
+            end
+        end
+
+        return names
+    end
+
+    static fn checkNames(project: GameProject, runtime: table<string, boolean>) -> (string?, integer)
+        local seen: table<string, string> = {}
+
+        for kind in {ResourceKind.Sprite, ResourceKind.Object, ResourceKind.Room} do
+            for resource in project.all(kind) do
+                local name = resource.name
+                local what = String.lower(kind.title()) .. " \"" .. name .. "\""
+
+                if String.match(name, "^[A-Za-z_][A-Za-z0-9_]*$") == nil then
+                    return "The " .. what .. " needs a name that code can use: letters, digits and _ only, not starting with a digit.", resource.id
+                end
+
+                if GameBuilder.listed(GameBuilder.keywords, name) then
+                    return "The " .. what .. " can't be named after the Saule keyword \"" .. name .. "\".", resource.id
+                end
+
+                if GameBuilder.listed(GameBuilder.reserved, name) or runtime[name] == true then
+                    return "The " .. what .. " can't be named \"" .. name .. "\": the game runtime uses that name.", resource.id
+                end
+
+                local other = seen[name]
+
+                if other != nil then
+                    return "The " .. what .. " has the same name as the " .. other! .. ". Every sprite, object and room needs its own name.", resource.id
+                end
+
+                seen[name] = what
+            end
+        end
+
+        for object in project.all(ResourceKind.Object) do
+            local generated = GameBuilder.classOf(object.name)
+            local other = seen[generated]
+
+            if other != nil then
+                return "The " .. other! .. " clashes with the code made for object \"" .. object.name .. "\". Rename one of them.", object.id
+            end
+        end
+
+        return nil, 0
+    end
+
+    static fn methodFor(project: GameProject, event: ObjectEvent) -> string
+        local kind = event.kind
+
+        if kind == EventKind.Create then
+            return "onCreate"
+        elseif kind == EventKind.Destroy then
+            return "onDestroy"
+        elseif kind == EventKind.Draw then
+            return "onDraw"
+        elseif kind == EventKind.Step then
+            if event.detail == "begin" then
+                return "onBeginStep"
+            elseif event.detail == "end" then
+                return "onEndStep"
+            end
+
+            return "onStep"
+        elseif kind == EventKind.Keyboard then
+            return "onKeyboard_" .. GameBuilder.safe(event.detail)
+        elseif kind == EventKind.KeyPress then
+            return "onKeyPress_" .. GameBuilder.safe(event.detail)
+        elseif kind == EventKind.KeyRelease then
+            return "onKeyRelease_" .. GameBuilder.safe(event.detail)
+        elseif kind == EventKind.Alarm then
+            return "onAlarm_" .. GameBuilder.safe(event.detail)
+        elseif kind == EventKind.User then
+            return "onUser_" .. GameBuilder.safe(event.detail)
+        elseif kind == EventKind.Mouse then
+            return "onMouse_" .. GameBuilder.safe(event.detail)
+        elseif kind == EventKind.Other then
+            return "onOther_" .. GameBuilder.safe(event.detail)
+        elseif kind == EventKind.Collision then
+            return "onCollision_" .. GameBuilder.safe(
+                project.nameOf(event.target, "" .. event.target)
+            )
+        end
+
+        return "onEvent_" .. event.id
+    end
+
+    static local fn gameFile(project: GameProject, result: BuildResult) -> SourceFile
+        local file = SourceFile("game.sau")
+
+        file.add("from runtime import *")
+        file.add("")
+
+        for kind in {ResourceKind.Sprite, ResourceKind.Room} do
+            for resource in project.all(kind) do
+                file.add("export " .. resource.name .. ": integer = " .. resource.id)
+            end
+        end
+
+        for script in project.all(ResourceKind.Script) do
+            file.add("")
+            file.code(script.code, script.id, 0, "script " .. script.name, result)
+        end
+
+        for object in GameBuilder.parentsFirst(project) do
+            GameBuilder.objectClass(project, object, file, result)
+        end
+
+        for room in project.all(ResourceKind.Room) do
+            file.add("")
+            file.add("export fn roomCreation_" .. room.id .. "() -> nil")
+            file.code(room.code, room.id, 0, room.name .. " creation code", result)
+            file.add("end")
+        end
+
+        return file
+    end
+
+    static local fn objectClass(
+        project: GameProject,
+        resource: Resource,
+        file: SourceFile,
+        result: BuildResult
+    ) -> nil
+        local object = resource.object!
+        local parent = project.find(object.parentId)
+        local base = "Instance"
+        local name = resource.name
+        local className = GameBuilder.classOf(name)
+
+        if parent != nil and parent!.object != nil then
+            base = GameBuilder.classOf(parent!.name)
+        end
+
+        file.add("")
+        file.add("export class " .. className .. " extends " .. base)
+
+        for event in object.events do
+            if event.kind != EventKind.Collision or project.object(event.target) != nil then
+                local method = GameBuilder.methodFor(project, event)
+                local params = "()"
+                local args = "()"
+
+                if event.kind == EventKind.Collision then
+                    params = "(other: " .. GameBuilder.classOf(project.nameOf(event.target)) .. ")"
+                    args = "(other)"
+                end
+
+                local inherited = GameBuilder.ancestorWith(project, object.parentId, method)
+                local code = event.code
+
+                if inherited != nil then
+                    local replaced: string, count: integer = String.gsub(
+                        code,
+                        "%f[%w_]inherited%(%)",
+                        "self." .. inherited! .. "__" .. method .. args
+                    )
+                    code = replaced
+                end
+
+                file.add("    fn " .. method .. params .. " -> nil")
+                file.add("        self." .. name .. "__" .. method .. args)
+                file.add("    end")
+                file.add("")
+                file.add("    fn " .. name .. "__" .. method .. params .. " -> nil")
+                file.code(
+                    code,
+                    resource.id,
+                    event.id,
+                    name .. ", " .. project.eventTitle(event) .. " event",
+                    result
+                )
+                file.add("    end")
+                file.add("")
+            end
+        end
+
+        local handlers = GameBuilder.handlers(project, resource.id)
+
+        GameBuilder.dispatch(file, "handleKeys", "", handlers, fn(handler: Handler) -> string?
+            local kind = handler.event.kind
+            local detail = "\"" .. handler.event.detail .. "\""
+
+            if kind == EventKind.Keyboard then
+                return "keyboardCheck(" .. detail .. ")"
+            elseif kind == EventKind.KeyPress then
+                return "keyboardCheckPressed(" .. detail .. ")"
+            elseif kind == EventKind.KeyRelease then
+                return "keyboardCheckReleased(" .. detail .. ")"
+            end
+
+            return nil
+        end)
+
+        GameBuilder.dispatch(
+            file,
+            "runAlarm",
+            "name: string",
+            handlers,
+            fn(handler: Handler) -> string?
+                if handler.event.kind == EventKind.Alarm then
+                    return "name == \"" .. handler.event.detail .. "\""
+                end
+
+                return nil
+            end
+        )
+
+        GameBuilder.dispatch(
+            file,
+            "runUser",
+            "name: string",
+            handlers,
+            fn(handler: Handler) -> string?
+                if handler.event.kind == EventKind.User then
+                    return "name == \"" .. handler.event.detail .. "\""
+                end
+
+                return nil
+            end
+        )
+
+        GameBuilder.dispatch(
+            file,
+            "runOther",
+            "name: string",
+            handlers,
+            fn(handler: Handler) -> string?
+                if handler.event.kind == EventKind.Other then
+                    return "name == \"" .. handler.event.detail .. "\""
+                end
+
+                return nil
+            end
+        )
+
+        GameBuilder.dispatch(file, "runMouse", "", handlers, fn(handler: Handler) -> string?
+            if handler.event.kind == EventKind.Mouse then
+                return "Runtime.mouseEvent(self, \"" .. handler.event.detail .. "\")"
+            end
+
+            return nil
+        end)
+
+        local collisions: Handler[] = {}
+
+        for handler in handlers do
+            if handler.event.kind == EventKind.Collision and project.object(handler.event.target) != nil then
+                collisions[#collisions + 1] = handler
+            end
+        end
+
+        if #collisions > 0 then
+            file.add("    fn runCollisions() -> nil")
+
+            for handler in collisions do
+                local target = project.nameOf(handler.event.target)
+
+                file.add("        for other in instancesTouching(self, " .. target .. ") do")
+                file.add("            if collide(self, other) then")
+                file.add("                self." .. handler.method .. "(other)")
+                file.add("            end")
+                file.add("        end")
+            end
+
+            file.add("    end")
+            file.add("")
+        end
+
+        local alarms: Handler[] = {}
+
+        for handler in handlers do
+            if handler.event.kind == EventKind.Alarm then
+                alarms[#alarms + 1] = handler
+            end
+        end
+
+        if #alarms > 0 then
+            file.add("    fn defineAlarms() -> nil")
+
+            for handler in alarms do
+                local settings = handler.event.alarm ?? AlarmSettings()
+
+                file.add(
+                    "        self.alarmDefs[\"" .. handler.event.detail .. "\"] = AlarmDef(" .. GameBuilder.decimal(
+                        settings.time
+                    ) .. ", " .. tostring(settings.unit == TimeUnit.Seconds) .. ", " .. tostring(
+                        settings.repeats
+                    ) .. ", " .. tostring(settings.startOnCreate) .. ")"
+                )
+            end
+
+            file.add("    end")
+            file.add("")
+        end
+
+        file.add("end")
+        file.add("")
+        file.add("export " .. name .. ": ObjectType<" .. className .. "> = ObjectType(")
+        file.add("    " .. resource.id .. ",")
+        file.add("    \"" .. name .. "\",")
+        file.add("    () => " .. className .. "(),")
+        file.add("    fn(instance: Instance) -> " .. className .. "?")
+        file.add("        if instance is " .. className .. " then")
+        file.add("            return instance")
+        file.add("        end")
+        file.add("")
+        file.add("        return nil")
+        file.add("    end")
+        file.add(")")
+    end
+
+    static local fn dispatch(
+        file: SourceFile,
+        method: string,
+        params: string,
+        handlers: Handler[],
+        condition: fn(Handler) -> string?
+    ) -> nil
+        local lines: string[] = {}
+
+        for handler in handlers do
+            local test = condition(handler)
+
+            if test != nil then
+                lines[#lines + 1] = "        if " .. test! .. " then"
+                lines[#lines + 1] = "            self." .. handler.method .. "()"
+                lines[#lines + 1] = "        end"
+            end
+        end
+
+        if #lines == 0 then
+            return
+        end
+
+        file.add("    fn " .. method .. "(" .. params .. ") -> nil")
+
+        for line in lines do
+            file.add(line)
+        end
+
+        file.add("    end")
+        file.add("")
+    end
+
+    static local fn handlers(project: GameProject, objectId: integer) -> Handler[]
+        local list: Handler[] = {}
+        local seen: table<string, boolean> = {}
+        local visited: table<integer, boolean> = {}
+        local current = objectId
+
+        while current != 0 and visited[current] != true do
+            visited[current] = true
+            local resource = project.find(current)
+            local object = project.object(current)
+
+            if resource == nil or object == nil then
+                break
+            end
+
+            for event in object!.events do
+                local method = GameBuilder.methodFor(project, event)
+
+                if seen[method] != true then
+                    seen[method] = true
+                    list[#list + 1] = Handler(event, method, resource!.name)
+                end
+            end
+
+            current = object!.parentId
+        end
+
+        return list
+    end
+
+    static local fn ancestorWith(project: GameProject, startId: integer, method: string) -> string?
+        local visited: table<integer, boolean> = {}
+        local current = startId
+
+        while current != 0 and visited[current] != true do
+            visited[current] = true
+            local resource = project.find(current)
+            local object = project.object(current)
+
+            if resource == nil or object == nil then
+                return nil
+            end
+
+            for event in object!.events do
+                if GameBuilder.methodFor(project, event) == method then
+                    return resource!.name
+                end
+            end
+
+            current = object!.parentId
+        end
+
+        return nil
+    end
+
+    static local fn parentsFirst(project: GameProject) -> Resource[]
+        local ordered: Resource[] = {}
+        local placed: table<integer, boolean> = {}
+        local objects = project.all(ResourceKind.Object)
+
+        local visit = fn(resource: Resource) -> nil
+        end
+
+        visit = fn(resource: Resource) -> nil
+            if placed[resource.id] == true then
+                return
+            end
+
+            placed[resource.id] = true
+            local parent = project.find(resource.object!.parentId)
+
+            if parent != nil and parent!.object != nil then
+                visit(parent!)
+            end
+
+            ordered[#ordered + 1] = resource
+        end
+
+        for object in objects do
+            visit(object)
+        end
+
+        return ordered
+    end
+
+    static local fn mainFile(project: GameProject) -> SourceFile
+        local file = SourceFile("main.sau")
+        local rooms = project.all(ResourceKind.Room)
+
+        file.add("from runtime import *")
+        file.add("from game import *")
+        file.add("")
+        file.add("class Main")
+        file.add("    static fn main()")
+        file.add("        Runtime.roomCode = fn(roomId: integer) -> nil")
+
+        for room in rooms do
+            file.add("            if roomId == " .. room.id .. " then")
+            file.add("                roomCreation_" .. room.id .. "()")
+            file.add("            end")
+        end
+
+        file.add("        end")
+        file.add("        Runtime.run(Project.root .. \"/assets/game.smproj\")")
+        file.add("    end")
+        file.add("end")
+
+        return file
+    end
+
+    static local fn decimal(value: float) -> string
+        local text = "" .. value
+
+        if String.indexOf(text, ".") == nil and String.indexOf(text, "e") == nil then
+            return text .. ".0"
+        end
+
+        return text
+    end
+
+    static local fn safe(text: string) -> string
+        local cleaned: string, count: integer = String.gsub(text, "[^A-Za-z0-9_]", "_")
+
+        if cleaned == "" then
+            return "_"
+        end
+
+        return cleaned
+    end
+
+    static local fn packageName(name: string) -> string
+        local replaced: string, count: integer = String.gsub(name, "[^A-Za-z0-9_]", "_")
+        local cleaned = String.lower(replaced)
+
+        if cleaned == "" then
+            return "game"
+        end
+
+        return cleaned
+    end
+
+    static local fn listed(list: string[], name: string) -> boolean
+        for entry in list do
+            if entry == name then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    static local fn copy(source: string, target: string) -> string?
+        local input = Io.open(source, IoMode.ReadBinary)
+
+        if input == nil then
+            return "Couldn't read " .. source .. "."
+        end
+
+        local data = input!.readBytes() ?? Bytes.fromString("")
+        input!.close()
+
+        local out = Io.open(target, IoMode.WriteBinary)
+
+        if out == nil then
+            return "Couldn't write " .. target .. "."
+        end
+
+        out!.writeBytes(data)
+        out!.close()
+
+        return nil
+    end
+
+    static local fn write(path: string, text: string) -> string?
+        local existing = Io.open(path, IoMode.ReadBinary)
+
+        if existing != nil then
+            local old = existing!.read("a") ?? ""
+            existing!.close()
+
+            if old == text then
+                return nil
+            end
+        end
+
+        local out = Io.open(path, IoMode.WriteBinary)
+
+        if out == nil then
+            return "Couldn't write " .. path .. "."
+        end
+
+        out!.write(text)
+        out!.close()
+
+        return nil
+    end
+end

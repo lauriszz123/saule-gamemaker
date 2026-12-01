@@ -6,6 +6,7 @@ export from EventKind import *
 export from EventCatalog import *
 export from ObjectEvent import *
 export from ObjectData import *
+export from RoomData import *
 export from Resource import *
 export from ResourceGroup import *
 export from GameProject import *

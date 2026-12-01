@@ -2,6 +2,10 @@ export from Document import *
 export from Workspace import *
 export from SpriteImporter import *
 export from ObjectReport import *
+export from ProjectFile import *
+export from FilePrompts import *
+export from GameBuilder import *
+export from GameRunner import *
 export from ImageSession import *
 export from Shortcut import *
 export from Command import *

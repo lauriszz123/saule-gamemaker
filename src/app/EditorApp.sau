@@ -24,7 +24,7 @@ export class EditorApp extends App
             background: Palette.chrome
         ) do
             Theme(data: Palette.themeData()) do
-                MainWindow(self.editor)
+                MainWindow(self.editor, appName: AppInfo.name)
             end
         end
     end

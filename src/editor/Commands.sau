@@ -2,6 +2,7 @@ from model import *
 from Shortcut import *
 from Command import *
 from Editor import *
+from FilePrompts import *
 
 export class Commands
     newGame: Command
@@ -46,22 +47,43 @@ export class Commands
     about: Command
 
     local creators: table<string, Command>
+    local editor: Editor
+    local prompts: FilePrompts
 
-    fn init(editor: Editor, quit: fn() -> nil)
+    fn init(editor: Editor, quit: fn() -> nil, prompts: FilePrompts)
+        self.editor = editor
+        self.prompts = prompts
+
         local hasSelection = () => editor.selected() != nil
 
         self.newGame = Command("New", Shortcut("n", ctrl: true)) do
-            editor.newGame()
+            self.whenSaved(() => editor.newGame())
         end
-        self.openGame = Command("Open...", Shortcut("o", ctrl: true))
-        self.saveGame = Command("Save", Shortcut("s", ctrl: true))
-        self.saveGameAs = Command("Save As...")
+        self.openGame = Command("Open...", Shortcut("o", ctrl: true)) do
+            self.whenSaved(fn()
+                prompts.open(editor.projectFolder(), fn(path: string)
+                    local problem = editor.openFrom(path)
+
+                    if problem != nil then
+                        prompts.tell("Open", problem!)
+                    end
+                end)
+            end)
+        end
+        self.saveGame = Command("Save", Shortcut("s", ctrl: true)) do
+            self.saveThen(() => nil)
+        end
+        self.saveGameAs = Command("Save As...") do
+            self.saveAsThen(() => nil)
+        end
         self.createExecutable = Command("Create Executable...")
         self.publishGame = Command("Publish your Game...")
         self.importResources = Command("Import Resources...")
         self.exportResources = Command("Export Resources...")
         self.preferences = Command("Preferences...")
-        self.exit = Command("Exit", Shortcut("f4", alt: true), action: quit)
+        self.exit = Command("Exit", Shortcut("f4", alt: true)) do
+            self.whenSaved(quit)
+        end
 
         self.createGroup = Command("Create Group")
         self.rename = Command("Rename", Shortcut("f2"))
@@ -111,7 +133,27 @@ export class Commands
         self.searchInScripts = Command("Search in Scripts...")
         self.checkScripts = Command("Check All Scripts")
 
-        self.runNormally = Command("Run normally", Shortcut("f5"))
+        editor.runner.onProblem = fn(problem: BuildProblem)
+            local choices: string[] = {"OK"}
+
+            if problem.resourceId != 0 then
+                choices = {"Open", "Close"}
+            end
+
+            prompts.ask(problem.title, problem.message, choices, fn(index: integer)
+                if problem.resourceId != 0 and index == 1 then
+                    editor.openProblem(problem)
+                end
+            end)
+        end
+
+        self.runNormally = Command("Run normally", Shortcut("f5")) do
+            if editor.projectPath == nil then
+                self.saveAsThen(() => editor.runGame())
+            else
+                editor.runGame()
+            end
+        end
         self.runDebug = Command("Run in Debug mode", Shortcut("f6"))
 
         self.cascade = Command("Cascade", enabledWhen: () => editor.workspace.count() > 0) do
@@ -123,6 +165,54 @@ export class Commands
 
         self.contents = Command("Contents...", Shortcut("f1"))
         self.about = Command("About...")
+    end
+
+    fn whenSaved(next: fn() -> nil) -> nil
+        if not self.editor.modified then
+            next()
+
+            return
+        end
+
+        self.prompts.unsaved(self.editor.projectName(), fn(choice: UnsavedChoice)
+            if choice == UnsavedChoice.Save then
+                self.saveThen(next)
+            elseif choice == UnsavedChoice.Discard then
+                next()
+            end
+        end)
+    end
+
+    fn saveThen(next: fn() -> nil) -> nil
+        if self.editor.projectPath == nil then
+            self.saveAsThen(next)
+
+            return
+        end
+
+        local problem = self.editor.save()
+
+        if problem != nil then
+            self.prompts.tell("Save", problem!)
+
+            return
+        end
+
+        next()
+    end
+
+    fn saveAsThen(next: fn() -> nil) -> nil
+        self.prompts.save(self.editor.projectFolder(), self.editor.projectName(), fn(path: string)
+            local problem = self.editor.saveTo(path)
+
+            if problem != nil then
+                self.prompts.tell("Save", problem!)
+
+                return
+            end
+
+            next()
+        end)
     end
 
     fn create(kind: ResourceKind) -> Command

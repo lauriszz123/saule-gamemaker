@@ -1,0 +1,510 @@
+from shine import Graphics, Keyboard
+from uikit import *
+from theme import Palette, Metrics
+from widgets.preview.ImageRegion import *
+from widgets.paint.PixelCanvas import *
+
+--- One thing drawn on a `PlacementCanvas`: an image region placed by its origin, or a placeholder box when there is no image.
+---
+--- ```saule
+--- PlacedItem(x: 64, y: 32, region: frame, originX: 8, originY: 8, width: 16, height: 16)
+--- PlacedItem(x: 0, y: 0)
+--- ```
+export class PlacedItem
+    x: integer
+    y: integer
+    region: ImageRegion?
+    originX: integer
+    originY: integer
+    width: integer
+    height: integer
+    selected: boolean
+
+    --- @param x Where the item's origin sits, in canvas units.
+    --- @param y Where the item's origin sits, in canvas units.
+    --- @param region The image to draw. `nil` draws a placeholder box of `width` × `height`.
+    --- @param originX The point of the image placed at `x`, measured from its left edge.
+    --- @param originY The point of the image placed at `y`, measured from its top edge.
+    --- @param width Width of the item, used for the placeholder and the selection outline.
+    --- @param height Height of the item, used for the placeholder and the selection outline.
+    --- @param selected Draws an outline round the item.
+    fn init(
+        x: integer,
+        y: integer,
+        region: ImageRegion? = nil,
+        originX: integer = 0,
+        originY: integer = 0,
+        width: integer = 16,
+        height: integer = 16,
+        selected: boolean = false
+    )
+        self.x = x
+        self.y = y
+        self.region = region
+        self.originX = originX
+        self.originY = originY
+        self.width = width
+        self.height = height
+        self.selected = selected
+    end
+
+    --- Whether the point (`px`, `py`), in canvas units, is on the item's box.
+    ---
+    --- @param px Horizontal position in canvas units.
+    --- @param py Vertical position in canvas units.
+    --- @return `true` inside the box, edges included on the top and left.
+    fn contains(px: integer, py: integer) -> boolean
+        local left = self.x - self.originX
+        local top = self.y - self.originY
+
+        return px >= left and py >= top and px < left + self.width and py < top + self.height
+    end
+end
+
+--- A fixed-size area, such as a game room, with items placed on it over an optional grid.
+---
+--- It is controlled: it draws `items` in list order (the last on top) and
+--- reports what the pointer does in canvas units, whole units, not snapped.
+--- What a click means (add, select, delete) is up to the owner. Positions
+--- outside the area are reported too, so items can be dragged past the edge.
+---
+--- The view scrolls itself when the area is bigger than the room it has: the
+--- wheel scrolls up and down, Shift+wheel sideways, and dragging with the
+--- middle button pans. Ctrl+wheel asks to zoom through `onZoom`. An area
+--- smaller than the view is centred. The item under the pointer gets a light
+--- outline. Scrolling, panning and hovering repaint without a rebuild.
+---
+--- ```saule
+--- PlacementCanvas(
+---     width: 640,
+---     height: 480,
+---     items: placed,
+---     cursor: cursor,
+---     onPress: (x: integer, y: integer, button: integer, alt: boolean) => press(x, y, button, alt),
+---     onDrag: (x: integer, y: integer, alt: boolean) => drag(x, y, alt),
+---     onRelease: () => release()
+--- )
+--- ```
+export class PlacementCanvas extends View
+    width: integer
+    height: integer
+    items: PlacedItem[]
+    fill: Color?
+    gridX: integer
+    gridY: integer
+    showGrid: boolean
+    zoom: integer
+    cursor: PixelCursor?
+    onPress: fn(integer, integer, integer, boolean) -> nil
+    onDrag: fn(integer, integer, boolean) -> nil
+    onRelease: fn() -> nil
+    onZoom: fn(integer) -> nil
+
+    static local margin: float = 12.0
+    static local wheelStep: float = 48.0
+
+    --- @param width Width of the area, in canvas units.
+    --- @param height Height of the area, in canvas units.
+    --- @param items What to draw, bottom first.
+    --- @param fill Colour of the area. Defaults to mid grey.
+    --- @param gridX Grid spacing across, in canvas units.
+    --- @param gridY Grid spacing down, in canvas units.
+    --- @param showGrid Draws the grid lines, when they would be at least 4 pixels apart.
+    --- @param zoom Whole-number magnification.
+    --- @param cursor Updated with the canvas position under the pointer, for a `PixelReadout`. The `zoom` it holds is this canvas's.
+    --- @param onPress Called when the left (`1`) or right (`2`) button goes down on the view, with the canvas position, the button, and whether Alt is held.
+    --- @param onDrag Called while that button is held and the pointer reaches a different canvas position, with whether Alt is held.
+    --- @param onRelease Called when that button comes up.
+    --- @param onZoom Called on Ctrl+wheel: `1` to zoom in, `-1` to zoom out.
+    --- @param key Identity key. Keeps the scroll position across rebuilds.
+    fn init(
+        width: integer,
+        height: integer,
+        items: PlacedItem[] = {},
+        fill: Color? = nil,
+        gridX: integer = 16,
+        gridY: integer = 16,
+        showGrid: boolean = true,
+        zoom: integer = 1,
+        cursor: PixelCursor? = nil,
+        onPress: fn(integer, integer, integer, boolean) -> nil = (
+            x: integer,
+            y: integer,
+            b: integer,
+            alt: boolean
+        ) => nil,
+        onDrag: fn(integer, integer, boolean) -> nil = (x: integer, y: integer, alt: boolean) => nil,
+        onRelease: fn() -> nil = () => nil,
+        onZoom: fn(integer) -> nil = (step: integer) => nil,
+        key: string? = nil
+    )
+        self.super(key)
+
+        self.width = Math.max(width, 1)
+        self.height = Math.max(height, 1)
+        self.items = items
+        self.fill = fill
+        self.gridX = Math.max(gridX, 1)
+        self.gridY = Math.max(gridY, 1)
+        self.showGrid = showGrid
+        self.zoom = Math.max(zoom, 1)
+        self.cursor = cursor
+        self.onPress = onPress
+        self.onDrag = onDrag
+        self.onRelease = onRelease
+        self.onZoom = onZoom
+    end
+
+    fn layout(el: Element, constraints: Constraints) -> Size
+        return constraints.biggest()
+    end
+
+    local fn extent() -> (float, float)
+        return (self.width * self.zoom) as float, (self.height * self.zoom) as float
+    end
+
+    local fn scrollRange(el: Element) -> (float, float)
+        local cw: float, ch: float = self.extent()
+        local m = PlacementCanvas.margin
+
+        return Math.max(0.0, cw + m * 2.0 - el.size.width), Math.max(
+            0.0,
+            ch + m * 2.0 - el.size.height
+        )
+    end
+
+    local fn scrolled(el: Element) -> (float, float)
+        local scratch = el.data.scratch
+        local maxX: float, maxY: float = self.scrollRange(el)
+        local sx = Math.clamp((scratch.sx as float?) ?? 0.0, 0.0, maxX)
+        local sy = Math.clamp((scratch.sy as float?) ?? 0.0, 0.0, maxY)
+
+        scratch.sx = sx
+        scratch.sy = sy
+
+        return sx, sy
+    end
+
+    local fn origin(el: Element) -> (float, float)
+        local cw: float, ch: float = self.extent()
+        local sx: float, sy: float = self.scrolled(el)
+        local m = PlacementCanvas.margin
+        local ox = m - sx
+        local oy = m - sy
+
+        if cw + m * 2.0 <= el.size.width then
+            ox = (Math.floor((el.size.width - cw) / 2.0) ?? 0) as float
+        end
+
+        if ch + m * 2.0 <= el.size.height then
+            oy = (Math.floor((el.size.height - ch) / 2.0) ?? 0) as float
+        end
+
+        return ox, oy
+    end
+
+    local fn unitAt(el: Element, x: float, y: float) -> (integer, integer)
+        local ox: float, oy: float = self.origin(el)
+        local z = self.zoom as float
+
+        return Math.floor((x - ox) / z) ?? 0, Math.floor((y - oy) / z) ?? 0
+    end
+
+    local fn hoverAt(px: integer, py: integer) -> integer
+        for i = #self.items, 1, -1 do
+            if self.items[i].contains(px, py) then
+                return i
+            end
+        end
+
+        return 0
+    end
+
+    fn paint(el: Element, x: float, y: float) -> nil
+        local w = el.size.width
+        local h = el.size.height
+        local z = self.zoom as float
+        local cw: float, ch: float = self.extent()
+        local ox: float, oy: float = self.origin(el)
+        local left = x + ox
+        local top = y + oy
+
+        if self.cursor != nil then
+            self.cursor!.zoom = self.zoom
+        end
+
+        Graphics.push("all")
+        Graphics.intersectScissor(x, y, w, h)
+
+        Palette.chromeDark.apply()
+        Graphics.rectangle("fill", x, y, w, h)
+
+        local fill = self.fill ?? Color.hex(0xC0C0C0)
+        fill.apply()
+        Graphics.rectangle("fill", left, top, cw, ch)
+
+        Graphics.push("all")
+        Graphics.intersectScissor(left, top, cw, ch)
+
+        if self.showGrid then
+            self.paintGrid(left, top, cw, ch, x, y, w, h)
+        end
+
+        Graphics.setDefaultFilter("nearest")
+
+        for item in self.items do
+            self.paintItem(item, left, top, z)
+        end
+
+        Graphics.setDefaultFilter("linear")
+        Graphics.pop()
+
+        local hover = (el.data.scratch.hover as integer?) ?? 0
+        if hover >= 1 and hover <= #self.items then
+            local item = self.items[hover]
+            local ix = left + ((item.x - item.originX) as float) * z
+            local iy = top + ((item.y - item.originY) as float) * z
+
+            Graphics.setLineWidth(1.0)
+            Color.rgba(255, 255, 255, 0.9).apply()
+            Graphics.rectangle(
+                "line",
+                ix - 0.5,
+                iy - 0.5,
+                (item.width as float) * z + 1.0,
+                (item.height as float) * z + 1.0
+            )
+        end
+
+        Palette.windowFrame.apply()
+        Graphics.rectangle("fill", left - 1.0, top - 1.0, cw + 2.0, 1.0)
+        Graphics.rectangle("fill", left - 1.0, top + ch, cw + 2.0, 1.0)
+        Graphics.rectangle("fill", left - 1.0, top, 1.0, ch)
+        Graphics.rectangle("fill", left + cw, top, 1.0, ch)
+
+        self.paintScrollHints(el, x, y, w, h)
+
+        Graphics.pop()
+    end
+
+    local fn paintGrid(
+        left: float,
+        top: float,
+        cw: float,
+        ch: float,
+        x: float,
+        y: float,
+        w: float,
+        h: float
+    ) -> nil
+        local stepX = (self.gridX * self.zoom) as float
+        local stepY = (self.gridY * self.zoom) as float
+
+        if stepX < 4.0 or stepY < 4.0 then
+            return
+        end
+
+        Color.rgba(0, 0, 0, 0.14).apply()
+
+        local firstCol = Math.max(1, Math.floor((x - left) / stepX) ?? 0)
+        local at = left + (firstCol as float) * stepX
+        local right = Math.min(left + cw, x + w)
+
+        while at < right do
+            Graphics.rectangle("fill", at, top, 1.0, ch)
+            at += stepX
+        end
+
+        local firstRow = Math.max(1, Math.floor((y - top) / stepY) ?? 0)
+        at = top + (firstRow as float) * stepY
+        local bottom = Math.min(top + ch, y + h)
+
+        while at < bottom do
+            Graphics.rectangle("fill", left, at, cw, 1.0)
+            at += stepY
+        end
+    end
+
+    local fn paintItem(item: PlacedItem, left: float, top: float, z: float) -> nil
+        local ix = left + ((item.x - item.originX) as float) * z
+        local iy = top + ((item.y - item.originY) as float) * z
+        local iw = (item.width as float) * z
+        local ih = (item.height as float) * z
+        local region = item.region
+
+        if region != nil then
+            local r = region!
+            local quad = Graphics.newQuad(
+                r.x as float,
+                r.y as float,
+                r.width as float,
+                r.height as float,
+                r.pictureWidth as float,
+                r.pictureHeight as float
+            )
+
+            Graphics.setColor(1.0, 1.0, 1.0, 1.0)
+            Graphics.drawq(r.picture, quad, ix, iy, 0.0, z, z)
+        else
+            Palette.selection.withAlpha(0.35).apply()
+            Graphics.rectangle("fill", ix, iy, iw, ih)
+            Palette.selection.apply()
+            Graphics.setLineWidth(1.0)
+            Graphics.rectangle("line", ix + 0.5, iy + 0.5, iw - 1.0, ih - 1.0)
+            TextStyle(color: Palette.textOnAccent, size: Metrics.smallFontSize).draw(
+                "?",
+                ix + iw / 2.0 - 3.0,
+                iy + ih / 2.0 - 8.0
+            )
+        end
+
+        if item.selected then
+            Graphics.setLineWidth(1.0)
+            Color.rgba(0, 0, 0, 0.85).apply()
+            Graphics.rectangle("line", ix - 1.5, iy - 1.5, iw + 3.0, ih + 3.0)
+            Palette.selection.apply()
+            Graphics.rectangle("line", ix - 0.5, iy - 0.5, iw + 1.0, ih + 1.0)
+        end
+    end
+
+    local fn paintScrollHints(el: Element, x: float, y: float, w: float, h: float) -> nil
+        local maxX: float, maxY: float = self.scrollRange(el)
+        local sx: float, sy: float = self.scrolled(el)
+
+        Color.rgba(0, 0, 0, 0.35).apply()
+
+        if maxX > 0.0 then
+            local length = Math.max(24.0, w * w / (w + maxX))
+            local at = (w - length) * sx / maxX
+            Graphics.rectangle("fill", x + at, y + h - 4.0, length, 3.0)
+        end
+
+        if maxY > 0.0 then
+            local length = Math.max(24.0, h * h / (h + maxY))
+            local at = (h - length) * sy / maxY
+            Graphics.rectangle("fill", x + w - 4.0, y + at, 3.0, length)
+        end
+    end
+
+    local fn track(el: Element, x: float, y: float, inside: boolean) -> (integer, integer)
+        local px: integer, py: integer = self.unitAt(el, x, y)
+        local scratch = el.data.scratch
+        local hover = 0
+
+        if inside then
+            hover = self.hoverAt(px, py)
+        end
+
+        if hover != ((scratch.hover as integer?) ?? 0) then
+            scratch.hover = hover
+            el.markNeedsPaint()
+        end
+
+        local c = self.cursor
+        if c != nil and (c!.x != px or c!.y != py or c!.inside != inside) then
+            c!.x = px
+            c!.y = py
+            c!.inside = inside
+            c!.changed()
+        end
+
+        return px, py
+    end
+
+    local fn scrollBy(el: Element, dx: float, dy: float) -> nil
+        local scratch = el.data.scratch
+        local sx: float, sy: float = self.scrolled(el)
+
+        scratch.sx = sx + dx
+        scratch.sy = sy + dy
+        el.markNeedsPaint()
+    end
+
+    fn handleEvent(el: Element, event: PointerEvent, x: float, y: float, inside: boolean) -> boolean
+        local scratch = el.data.scratch
+        local held = (scratch.button as integer?) ?? 0
+        local alt = Keyboard.isAnyDown({"lalt", "ralt"})
+
+        if event.kind == PointerKind.Move then
+            if scratch.panning == true then
+                self.scrollBy(
+                    el,
+                    ((scratch.panX as float?) ?? x) - x,
+                    ((scratch.panY as float?) ?? y) - y
+                )
+                scratch.panX = x
+                scratch.panY = y
+            end
+
+            local px: integer, py: integer = self.track(el, x, y, inside)
+
+            if held != 0 and (px != scratch.lastX or py != scratch.lastY) then
+                scratch.lastX = px
+                scratch.lastY = py
+                self.onDrag(px, py, alt)
+            end
+
+            return false
+        end
+
+        if event.kind == PointerKind.Down then
+            if not inside or held != 0 then
+                return false
+            end
+
+            if event.button == 3 then
+                scratch.panning = true
+                scratch.panX = x
+                scratch.panY = y
+
+                return true
+            end
+
+            if event.button != 1 and event.button != 2 then
+                return false
+            end
+
+            local px: integer, py: integer = self.track(el, x, y, inside)
+
+            scratch.button = event.button
+            scratch.lastX = px
+            scratch.lastY = py
+            self.onPress(px, py, event.button, alt)
+
+            return true
+        end
+
+        if event.kind == PointerKind.Up then
+            if event.button == 3 then
+                scratch.panning = false
+            elseif held != 0 and event.button == held then
+                scratch.button = 0
+                self.onRelease()
+            end
+
+            return false
+        end
+
+        if event.kind == PointerKind.Scroll and inside then
+            if Keyboard.isAnyDown({"lctrl", "rctrl"}) then
+                if event.scrollY > 0.0 then
+                    self.onZoom(1)
+                elseif event.scrollY < 0.0 then
+                    self.onZoom(-1)
+                end
+            elseif Keyboard.isAnyDown({"lshift", "rshift"}) then
+                self.scrollBy(el, -event.scrollY * PlacementCanvas.wheelStep, 0.0)
+            else
+                self.scrollBy(
+                    el,
+                    -event.scrollX * PlacementCanvas.wheelStep,
+                    -event.scrollY * PlacementCanvas.wheelStep
+                )
+            end
+
+            return true
+        end
+
+        return false
+    end
+end

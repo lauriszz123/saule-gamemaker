@@ -15,11 +15,17 @@ export class GameInfoEditor extends View
     end
 
     fn body(context: BuildContext) -> View
-        local workspace = self.editor.workspace
+        local editor = self.editor
+        local workspace = editor.workspace
         local documentId = self.documentId
 
         return VStack(alignment: StackAlignment.Fill, spacing: 8.0) do
-            TextArea(placeholder: "Describe your game, its controls and its author here.").expanded()
+            TextArea(
+                value: editor.project.information,
+                placeholder: "Describe your game, its controls and its author here."
+            ) do (text: string)
+                editor.setGameInformation(text)
+            end.expanded()
 
             HStack(distribution: Distribution.End, sizing: StackSize.Fill) do
                 PushButton(label: "OK", glyph: Glyphs.check, glyphColor: Palette.run, width: 90.0) do

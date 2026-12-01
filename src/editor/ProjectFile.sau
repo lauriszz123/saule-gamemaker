@@ -1,0 +1,453 @@
+from shine import Graphics, Image
+from model import *
+from util import Parse
+
+export class ProjectFile
+    static extension: string = ".smproj"
+    static version: integer = 1
+    static spriteFolder: string = "sprites"
+
+    static fn save(project: GameProject, path: string) -> string?
+        local folder = ProjectFile.folderOf(path)
+        local sprites = folder .. "/" .. ProjectFile.spriteFolder
+
+        if not ProjectFile.isFolder(sprites) and not Os.mkdir(sprites, true) then
+            return "Couldn't create the folder " .. sprites .. "."
+        end
+
+        local lines: string[] = {}
+        local written: table<string, boolean> = {}
+
+        local put = fn(fields: string[]) -> nil
+            lines[#lines + 1] = String.join("\t", fields)
+        end
+
+        put({"saulemaker", "" .. ProjectFile.version})
+        put({"name", ProjectFile.escape(project.name)})
+        put({"info", ProjectFile.escape(project.information)})
+
+        for kind in ResourceKinds.all() do
+            put({"counter", kind.value, "" .. project.counter(kind)})
+        end
+
+        for kind in ResourceKinds.all() do
+            for resource in project.all(kind) do
+                put({"resource", "" .. resource.id, kind.value, ProjectFile.escape(resource.name)})
+
+                local sprite = resource.sprite
+                if sprite != nil then
+                    put(
+                        {
+                            "sprite",
+                            "" .. sprite!.originX,
+                            "" .. sprite!.originY,
+                            ProjectFile.flag(sprite!.preciseCollision),
+                            ProjectFile.flag(sprite!.separateMasks),
+                            "" .. #sprite!.frames,
+                        }
+                    )
+
+                    for i = 1, #sprite!.frames do
+                        local name = ProjectFile.frameFile(resource.id, i)
+                        sprite!.frames[i].image.save(sprites .. "/" .. name)
+                        written[name] = true
+                    end
+                end
+
+                local object = resource.object
+                if object != nil then
+                    put(
+                        {
+                            "object",
+                            "" .. object!.spriteId,
+                            "" .. object!.maskId,
+                            "" .. object!.parentId,
+                            ProjectFile.flag(object!.visible),
+                            ProjectFile.flag(object!.solid),
+                            ProjectFile.flag(object!.persistent),
+                            "" .. object!.depth,
+                        }
+                    )
+
+                    for event in object!.events do
+                        put(
+                            {
+                                "event",
+                                event.kind.value,
+                                ProjectFile.escape(event.detail),
+                                "" .. event.target,
+                                ProjectFile.escape(event.code),
+                            }
+                        )
+
+                        local alarm = event.alarm
+                        if alarm != nil then
+                            put(
+                                {
+                                    "alarm",
+                                    "" .. alarm!.time,
+                                    alarm!.unit.value,
+                                    ProjectFile.flag(alarm!.repeats),
+                                    ProjectFile.flag(alarm!.startOnCreate),
+                                }
+                            )
+                        end
+                    end
+                end
+
+                local room = resource.room
+                if room != nil then
+                    put(
+                        {
+                            "room",
+                            ProjectFile.escape(room!.caption),
+                            "" .. room!.width,
+                            "" .. room!.height,
+                            "" .. room!.speed,
+                            ProjectFile.flag(room!.persistent),
+                            "" .. room!.background,
+                            "" .. room!.snapX,
+                            "" .. room!.snapY,
+                            ProjectFile.flag(room!.showGrid),
+                            ProjectFile.flag(room!.start),
+                        }
+                    )
+
+                    for instance in room!.instances do
+                        put(
+                            {
+                                "instance",
+                                "" .. instance.objectId,
+                                "" .. instance.x,
+                                "" .. instance.y,
+                            }
+                        )
+                    end
+                end
+
+                if kind == ResourceKind.Script or kind == ResourceKind.Room then
+                    put({"code", ProjectFile.escape(resource.code)})
+                end
+            end
+        end
+
+        local temporary = path .. ".tmp"
+        local out = Io.open(temporary, IoMode.WriteBinary)
+
+        if out == nil then
+            return "Couldn't write to " .. path .. "."
+        end
+
+        out!.write(String.join("\n", lines) .. "\n")
+        out!.close()
+
+        if Os.exists(path) then
+            Os.remove(path)
+        end
+
+        if not Os.rename(temporary, path) then
+            return "Couldn't replace " .. path .. "."
+        end
+
+        for name in Os.list(sprites) do
+            if String.match(name, "^%d+_%d+%.png$") != nil and written[name] != true then
+                Os.remove(sprites .. "/" .. name)
+            end
+        end
+
+        return nil
+    end
+
+    static fn load(path: string) -> (GameProject?, string)
+        local input = Io.open(path, IoMode.ReadBinary)
+
+        if input == nil then
+            return nil, "Couldn't open " .. path .. "."
+        end
+
+        local text = input!.read("a") ?? ""
+        input!.close()
+
+        local sprites = ProjectFile.folderOf(path) .. "/" .. ProjectFile.spriteFolder
+        local project = GameProject()
+        local current: Resource? = nil
+        local event: ObjectEvent? = nil
+        local first = true
+
+        for raw in String.split(text, "\n") do
+            local line = raw
+
+            if String.ends(line, "\r") then
+                line = String.sub(line, 1, -2)
+            end
+
+            if line != "" then
+                local f = String.split(line, "\t")
+                local tag = f[1] ?? ""
+
+                if first then
+                    first = false
+
+                    if tag != "saulemaker" then
+                        return nil, "This isn't a Saule Maker project."
+                    end
+
+                    if ProjectFile.int(f, 2) > ProjectFile.version then
+                        return nil, "This project was saved by a newer Saule Maker."
+                    end
+                elseif tag == "name" then
+                    project.name = ProjectFile.text(f, 2)
+                elseif tag == "info" then
+                    project.information = ProjectFile.text(f, 2)
+                elseif tag == "counter" then
+                    local kind = ProjectFile.resourceKind(f[2] ?? "")
+
+                    if kind != nil then
+                        project.restoreCounter(kind!, ProjectFile.int(f, 3))
+                    end
+                elseif tag == "resource" then
+                    local kind = ProjectFile.resourceKind(f[3] ?? "")
+
+                    if kind == nil then
+                        return nil, "Unknown resource kind \"" .. (f[3] ?? "") .. "\"."
+                    end
+
+                    local resource = Resource(ProjectFile.int(f, 2), kind!, ProjectFile.text(f, 4))
+                    project.insert(resource)
+                    current = resource
+                    event = nil
+                elseif tag == "sprite" then
+                    local sprite = current?.sprite
+
+                    if sprite != nil then
+                        sprite!.originX = ProjectFile.int(f, 2)
+                        sprite!.originY = ProjectFile.int(f, 3)
+                        sprite!.preciseCollision = ProjectFile.bool(f, 4)
+                        sprite!.separateMasks = ProjectFile.bool(f, 5)
+
+                        local frames: SpriteFrame[] = {}
+
+                        for i = 1, ProjectFile.int(f, 6) do
+                            local file = sprites .. "/" .. ProjectFile.frameFile(current!.id, i)
+                            local image = Graphics.loadImage(file)
+
+                            if image == nil then
+                                return nil, "The image " .. file .. " is missing or unreadable."
+                            end
+
+                            local width: integer, height: integer = image!.getDimensions()
+                            frames[#frames + 1] = SpriteFrame(image!, width, height, file)
+                        end
+
+                        sprite!.append(frames)
+                    end
+                elseif tag == "object" then
+                    local object = current?.object
+
+                    if object != nil then
+                        object!.spriteId = ProjectFile.int(f, 2)
+                        object!.maskId = ProjectFile.int(f, 3)
+                        object!.parentId = ProjectFile.int(f, 4)
+                        object!.visible = ProjectFile.bool(f, 5)
+                        object!.solid = ProjectFile.bool(f, 6)
+                        object!.persistent = ProjectFile.bool(f, 7)
+                        object!.depth = ProjectFile.int(f, 8)
+                    end
+                elseif tag == "event" then
+                    local object = current?.object
+                    local kind = ProjectFile.eventKind(f[2] ?? "")
+
+                    if object != nil and kind != nil then
+                        event = object!.add(
+                            ObjectEvent(
+                                kind!,
+                                ProjectFile.text(f, 3),
+                                ProjectFile.int(f, 4),
+                                ProjectFile.text(f, 5)
+                            )
+                        )
+                    end
+                elseif tag == "alarm" then
+                    if event != nil then
+                        local unit = TimeUnit.Steps
+
+                        if (f[3] ?? "") == TimeUnit.Seconds.value then
+                            unit = TimeUnit.Seconds
+                        end
+
+                        event!.alarm = AlarmSettings(
+                            Parse.number(f[2] ?? "") ?? 30.0,
+                            unit,
+                            ProjectFile.bool(f, 4),
+                            ProjectFile.bool(f, 5)
+                        )
+                    end
+                elseif tag == "room" then
+                    local room = current?.room
+
+                    if room != nil then
+                        room!.caption = ProjectFile.text(f, 2)
+                        room!.width = Math.max(ProjectFile.int(f, 3), 1)
+                        room!.height = Math.max(ProjectFile.int(f, 4), 1)
+                        room!.speed = Math.max(ProjectFile.int(f, 5), 1)
+                        room!.persistent = ProjectFile.bool(f, 6)
+                        room!.background = ProjectFile.int(f, 7)
+                        room!.snapX = Math.max(ProjectFile.int(f, 8), 1)
+                        room!.snapY = Math.max(ProjectFile.int(f, 9), 1)
+                        room!.showGrid = ProjectFile.bool(f, 10)
+                        room!.start = ProjectFile.bool(f, 11)
+                    end
+                elseif tag == "instance" then
+                    local room = current?.room
+
+                    if room != nil then
+                        room!.add(
+                            RoomInstance(
+                                ProjectFile.int(f, 2),
+                                ProjectFile.int(f, 3),
+                                ProjectFile.int(f, 4)
+                            )
+                        )
+                    end
+                elseif tag == "code" then
+                    if current != nil then
+                        current!.code = ProjectFile.text(f, 2)
+                    end
+                end
+            end
+        end
+
+        if first then
+            return nil, "The project file is empty."
+        end
+
+        return project, ""
+    end
+
+    static fn frameFile(resourceId: integer, index: integer) -> string
+        return resourceId .. "_" .. index .. ".png"
+    end
+
+    static fn escape(text: string) -> string
+        local out = String.replace(text, "\\", "\\\\")
+        out = String.replace(out, "\t", "\\t")
+        out = String.replace(out, "\n", "\\n")
+
+        return String.replace(out, "\r", "\\r")
+    end
+
+    static fn unescape(text: string) -> string
+        local parts: string[] = {}
+        local at = 1
+
+        while true do
+            local slash = String.indexOf(text, "\\", at)
+
+            if slash == nil then
+                parts[#parts + 1] = String.sub(text, at)
+
+                break
+            end
+
+            parts[#parts + 1] = String.sub(text, at, slash! - 1)
+
+            local code = String.sub(text, slash! + 1, slash! + 1)
+
+            if code == "t" then
+                parts[#parts + 1] = "\t"
+            elseif code == "n" then
+                parts[#parts + 1] = "\n"
+            elseif code == "r" then
+                parts[#parts + 1] = "\r"
+            else
+                parts[#parts + 1] = code
+            end
+
+            at = slash! + 2
+        end
+
+        return String.join("", parts)
+    end
+
+    static fn folderOf(path: string) -> string
+        local found = String.match(path, "^(.*)/[^/]*$")
+
+        if found == nil then
+            return "."
+        end
+
+        if found![1] == "" then
+            return "/"
+        end
+
+        return found![1]
+    end
+
+    static fn baseName(path: string) -> string
+        local found = String.match(path, "([^/]*)$")
+        local name = path
+
+        if found != nil then
+            name = found![1]
+        end
+
+        if String.ends(String.lower(name), ProjectFile.extension) then
+            return String.sub(name, 1, String.len(name) - String.len(ProjectFile.extension))
+        end
+
+        return name
+    end
+
+    static fn isFolder(path: string) -> boolean
+        local info = Os.fsInfo(path)
+
+        if info == nil then
+            return false
+        end
+
+        return match info!.kind
+            case FsKind.Dir then true
+            case _ then false
+        end
+    end
+
+    static local fn flag(value: boolean) -> string
+        if value then
+            return "1"
+        end
+
+        return "0"
+    end
+
+    static local fn text(fields: table<string>, index: integer) -> string
+        return ProjectFile.unescape(fields[index] ?? "")
+    end
+
+    static local fn int(fields: table<string>, index: integer) -> integer
+        return Parse.integer(fields[index] ?? "") ?? 0
+    end
+
+    static local fn bool(fields: table<string>, index: integer) -> boolean
+        return (fields[index] ?? "") == "1"
+    end
+
+    static local fn resourceKind(value: string) -> ResourceKind?
+        for kind in ResourceKinds.all() do
+            if kind.value == value then
+                return kind
+            end
+        end
+
+        return nil
+    end
+
+    static local fn eventKind(value: string) -> EventKind?
+        for kind in EventKinds.all() do
+            if kind.value == value then
+                return kind
+            end
+        end
+
+        return nil
+    end
+end

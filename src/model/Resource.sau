@@ -1,6 +1,7 @@
 from ResourceKind import *
 from SpriteData import *
 from ObjectData import *
+from RoomData import *
 
 export class Resource
     id: integer
@@ -11,15 +12,22 @@ export class Resource
 
     object: ObjectData?
 
+    room: RoomData?
+
+    code: string
+
     fn init(id: integer, kind: ResourceKind, name: string)
         self.id = id
         self.kind = kind
         self.name = name
+        self.code = ""
 
         if kind == ResourceKind.Sprite then
             self.sprite = SpriteData()
         elseif kind == ResourceKind.Object then
             self.object = ObjectData()
+        elseif kind == ResourceKind.Room then
+            self.room = RoomData()
         end
     end
 end

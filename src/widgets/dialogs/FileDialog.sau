@@ -6,7 +6,7 @@ from widgets.preview import *
 from FileEntry import *
 from DialogFrame import *
 
---- Asks the user for a file in a modal "Open" dialog.
+--- Asks the user for a file in a modal "Open" or "Save" dialog.
 ---
 --- Shine has no native file picker, so this one is built from widgets: a folder
 --- listing, a preview of the selected PNG, and a name box that also accepts a
@@ -14,9 +14,17 @@ from DialogFrame import *
 --- Escape or Cancel closes the dialog without calling `onOpen`. Cached images
 --- are cleared first, so files changed on disk show up to date.
 ---
+--- With `saving`, the button says Save and the typed name doesn't have to exist
+--- yet: any name in an existing folder is accepted. Picking an existing file is
+--- accepted too, so the caller decides whether to overwrite it.
+---
 --- ```saule
 --- openFileDialog(context, title: "Load Sprite", folder: start, extensions: {".png"}) do (path: string)
 ---     editor.loadSprite(id, path)
+--- end
+---
+--- openFileDialog(context, title: "Save As", saving: true, name: "mygame") do (path: string)
+---     editor.saveTo(path)
 --- end
 --- ```
 ---
@@ -24,6 +32,8 @@ from DialogFrame import *
 --- @param title Text on the dialog's title bar.
 --- @param folder Folder to start in. Falls back to the home folder if it isn't one.
 --- @param extensions File endings to list, such as `{".png"}`, matched ignoring case. Empty lists every file.
+--- @param saving Makes it a Save dialog, which accepts names that don't exist yet.
+--- @param name Text the name box starts with.
 --- @param onOpen Called with the absolute path of the chosen file, after the dialog has closed. Can be given as a trailing `do … end` block.
 --- @return A handle that can close the dialog early, or `nil` if the context has no window yet.
 export fn openFileDialog(
@@ -31,6 +41,8 @@ export fn openFileDialog(
     title: string = "Open",
     folder: string = "",
     extensions: string[] = {},
+    saving: boolean = false,
+    name: string = "",
     onOpen: fn(string) -> nil = (path: string) => nil
 ) -> OverlayHandle?
     local owner = context.owner()
@@ -58,6 +70,8 @@ export fn openFileDialog(
             title: title,
             folder: start,
             extensions: extensions,
+            saving: saving,
+            name: name,
             onOpen: fn(path: string)
                 handle.close()
                 onOpen(path)
@@ -87,6 +101,8 @@ export class FileDialog extends View
     title: string
     folder: string
     extensions: string[]
+    saving: boolean
+    name: string
     onOpen: fn(string) -> nil
     onCancel: fn() -> nil
 
@@ -95,6 +111,8 @@ export class FileDialog extends View
     --- @param extensions File endings to list. Empty lists every file.
     --- @param onOpen Called with the absolute path of the chosen file.
     --- @param onCancel Called on Cancel, the close button, or Escape.
+    --- @param saving Makes it a Save dialog, which accepts names that don't exist yet.
+    --- @param name Text the name box starts with.
     --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         title: string,
@@ -102,6 +120,8 @@ export class FileDialog extends View
         extensions: string[],
         onOpen: fn(string) -> nil,
         onCancel: fn() -> nil,
+        saving: boolean = false,
+        name: string = "",
         key: string? = nil
     )
         self.super(key)
@@ -109,13 +129,15 @@ export class FileDialog extends View
         self.title = title
         self.folder = folder
         self.extensions = extensions
+        self.saving = saving
+        self.name = name
         self.onOpen = onOpen
         self.onCancel = onCancel
     end
 
     fn body(context: BuildContext) -> View
         local folder = context.state("folder", self.folder)
-        local name = context.state("name", "")
+        local name = context.state("name", self.name)
         local scratch = context.data().scratch
 
         local here = folder.text(self.folder)
@@ -142,7 +164,17 @@ export class FileDialog extends View
                 navigate(path)
             elseif Os.fsInfo(path) != nil then
                 self.onOpen(path)
+            elseif self.saving and Paths.isFolder(Paths.parent(path)) then
+                self.onOpen(path)
             end
+        end
+
+        local confirmLabel = "Open"
+        local confirmGlyph = Glyphs.check
+
+        if self.saving then
+            confirmLabel = "Save"
+            confirmGlyph = Glyphs.saveGame
         end
 
         local rows: View[] = {}
@@ -197,14 +229,18 @@ export class FileDialog extends View
             ImagePeek(path: Paths.join(here, name.text())).frame(width: 190.0)
         end
 
+        local submit = fn(text: string) -> nil
+            confirm()
+        end
+
         local nameRow = HStack(alignment: StackAlignment.Center, spacing: 6.0) do
             Label("File name:").frame(width: 70.0)
-            Field(value: name.text()) do (text: string)
+            Field(value: name.text(), autofocus: true, onSubmitted: submit) do (text: string)
                 name.set(text)
             end.expanded()
             PushButton(
-                label: "Open",
-                glyph: Glyphs.check,
+                label: confirmLabel,
+                glyph: confirmGlyph,
                 glyphColor: Palette.run,
                 width: 90.0,
                 action: confirm
@@ -218,7 +254,7 @@ export class FileDialog extends View
             show(nameRow)
         end
 
-        return Focus(modal: true, autofocus: true, tabStop: false, onKeyDown: fn(event: KeyEvent)
+        return Focus(modal: true, tabStop: false, onKeyDown: fn(event: KeyEvent)
             if event.key == "escape" then
                 self.onCancel()
 

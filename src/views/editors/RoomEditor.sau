@@ -4,23 +4,459 @@ from editor import *
 from theme import *
 from widgets import *
 from ResourceEditor import *
+from SpriteRegions import *
 
 export class RoomEditor extends ResourceEditor
+    static local tabs: string[] = {"Objects", "Settings", "Code"}
+    static local zooms: integer[] = {1, 2, 3, 4, 6, 8}
+
     fn init(editor: Editor, resource: Resource, documentId: integer, key: string? = nil)
         self.super(editor, resource, documentId, key)
     end
 
+    fn sidebarWidth() -> float
+        return 250.0
+    end
+
+    fn sidebarFills(context: BuildContext) -> boolean
+        return context.state("tab", 1).int(1) == 3
+    end
+
     fn properties(context: BuildContext) -> View[]
+        local tab = context.state("tab", 1)
+        local current = Math.clamp(tab.int(1), 1, #tabs)
+        local bar = TabBar(tabs: tabs, index: current, onChanged: fn(next: integer)
+            tab.set(next)
+        end)
+
+        local rows: View[] = {bar}
+        local page: View[] = self.settingsPage(context)
+
+        if current == 1 then
+            page = self.objectsPage(context)
+        elseif current == 3 then
+            page = self.codePage()
+        end
+
+        for row in page do
+            rows[#rows + 1] = row
+        end
+
+        return rows
+    end
+
+    local fn room() -> RoomData
+        return self.editor.room(self.resource.id) ?? RoomData()
+    end
+
+    local fn chosenObject(context: BuildContext) -> integer
+        local chosen = context.state("object", 0).int(0)
+        local objects = self.editor.project.all(ResourceKind.Object)
+
+        for object in objects do
+            if object.id == chosen then
+                return chosen
+            end
+        end
+
+        if #objects > 0 then
+            return objects[1].id
+        end
+
+        return 0
+    end
+
+    local fn objectsPage(context: BuildContext) -> View[]
+        local editor = self.editor
+        local id = self.resource.id
+        local room = self.room()
+        local chosen = context.state("object", 0)
+        local current = self.chosenObject(context)
+
+        local ids: integer[] = {}
+        local items: DropdownItem[] = {}
+        local accent = ResourceStyle.accent(ResourceKind.Object)
+
+        for object in editor.project.all(ResourceKind.Object) do
+            ids[#ids + 1] = object.id
+            items[#items + 1] = DropdownItem(object.name, Glyphs.object, accent)
+        end
+
+        local picker = HStack(alignment: StackAlignment.Center, spacing: 8.0) do
+            self.thumbnail(current).frame(width: 48.0, height: 48.0)
+            Dropdown(
+                items: items,
+                selected: positionOf(ids, current),
+                placeholder: "No objects yet"
+            ) do (index: integer)
+                chosen.set(ids[index])
+            end.expanded()
+        end.frame(height: 50.0)
+
+        local clear = fn()
+            local count = #room.instances
+
+            openChoiceDialog(
+                context,
+                title: "Clear Room",
+                message: "Delete all " .. count .. " instances in " .. self.resource.name .. "?",
+                choices: {"Delete", "Cancel"},
+                glyph: Glyphs.room
+            ) do (index: integer)
+                if index == 1 then
+                    editor.clearRoomInstances(id)
+                end
+            end
+        end
+
+        local rows: View[] = {self.heading("Object to add"), picker}
+
+        if #ids == 0 then
+            rows[#rows + 1] = PushButton(
+                label: "Create Object",
+                glyph: Glyphs.object,
+                glyphColor: accent,
+                action: fn()
+                    editor.createResource(ResourceKind.Object)
+                end
+            )
+        end
+
+        rows[#rows + 1] = Rule(etched: true)
+        rows[#rows + 1] = self.fact("Left-click: add, or drag one")
+        rows[#rows + 1] = self.fact("Right-click: delete (drag to erase)")
+        rows[#rows + 1] = self.fact("Alt: place off the grid")
+        rows[#rows + 1] = self.fact("Wheel: scroll. Ctrl+wheel: zoom")
+        rows[#rows + 1] = Rule(etched: true)
+        rows[#rows + 1] = self.fact("Instances: " .. #room.instances)
+        rows[#rows + 1] = PushButton(
+            label: "Clear All",
+            glyph: Glyphs.close,
+            action: self.onlyIf(#room.instances > 0, clear)
+        )
+
+        return rows
+    end
+
+    local fn settingsPage(context: BuildContext) -> View[]
+        local editor = self.editor
+        local id = self.resource.id
+        local room = self.room()
+
+        local apply = fn(
+            caption: string,
+            width: integer,
+            height: integer,
+            speed: integer,
+            persistent: boolean
+        ) -> nil
+            editor.setRoomSettings(id, caption, width, height, speed, persistent)
+        end
+
+        local pick = fn() -> nil
+            openColorPicker(context, title: "Room Background", color: room.background) do (
+                argb: integer
+            )
+                editor.setRoomBackground(id, argb)
+            end
+        end
+
         return {
-            FormRow(label: "Caption:", labelWidth: 56.0, child: Field(value: "")),
-            FormRow(label: "Width:", labelWidth: 56.0, child: Field(value: "640")),
-            FormRow(label: "Height:", labelWidth: 56.0, child: Field(value: "480")),
-            FormRow(label: "Speed:", labelWidth: 56.0, child: Field(value: "30")),
-            Checkbox(value: false, label: "Persistent"),
+            FormRow(
+                label: "Caption:",
+                labelWidth: 60.0,
+                child: Field(value: room.caption) do (text: string)
+                    apply(text, room.width, room.height, room.speed, room.persistent)
+                end
+            ),
+            FormRow(
+                label: "Width:",
+                labelWidth: 60.0,
+                child: NumberField(value: room.width) do (n: integer)
+                    apply(room.caption, n, room.height, room.speed, room.persistent)
+                end
+            ),
+            FormRow(
+                label: "Height:",
+                labelWidth: 60.0,
+                child: NumberField(value: room.height) do (n: integer)
+                    apply(room.caption, room.width, n, room.speed, room.persistent)
+                end
+            ),
+            FormRow(
+                label: "Speed:",
+                labelWidth: 60.0,
+                child: NumberField(value: room.speed) do (n: integer)
+                    apply(room.caption, room.width, room.height, n, room.persistent)
+                end
+            ),
+            Checkbox(value: room.persistent, label: "Persistent", onChanged: fn(on: boolean)
+                apply(room.caption, room.width, room.height, room.speed, on)
+            end),
+            Checkbox(
+                value: room.start,
+                label: "Start room (the game begins here)",
+                onChanged: fn(on: boolean)
+                    editor.setRoomStart(id, on)
+                end
+            ),
+            Rule(etched: true),
+            self.heading("Background"),
+            HStack(alignment: StackAlignment.Center, spacing: 8.0) do
+                Swatch(argb: room.background, size: 24.0, onLeft: (c: integer) => pick())
+                Label(Argb.hex(room.background), color: Palette.textMuted).expanded()
+                PushButton(label: "Change...", glyph: Glyphs.palette, action: pick)
+            end.frame(height: 28.0),
+        }
+    end
+
+    local fn codePage() -> View[]
+        local editor = self.editor
+        local id = self.resource.id
+
+        return {
+            self.heading("Creation code: runs when the room starts"),
+            TextArea(value: self.resource.code, placeholder: "-- Saule code", softWrap: false) do (
+                text: string
+            )
+                editor.setResourceCode(id, text)
+            end.expanded(),
         }
     end
 
     fn workArea(context: BuildContext) -> View?
-        return Edges.box(GridCanvas(), Palette.fieldBorder)
+        local editor = self.editor
+        local id = self.resource.id
+        local room = self.room()
+        local scratch = context.data().scratch
+        local zoom = context.state("zoom", 1)
+        local level = Math.max(zoom.int(1), 1)
+        local object = self.chosenObject(context)
+
+        local cursor = (scratch.cursor as PixelCursor?) ?? PixelCursor()
+        scratch.cursor = cursor
+
+        local snap = fn(x: integer, y: integer, free: boolean) -> (integer, integer)
+            if free then
+                return x, y
+            end
+
+            local sx = room.snapX
+            local sy = room.snapY
+
+            return (Math.floor((x as float) / (sx as float)) ?? 0) * sx, (Math.floor(
+                (y as float) / (sy as float)
+            ) ?? 0) * sy
+        end
+
+        local press = fn(x: integer, y: integer, button: integer, alt: boolean) -> nil
+            scratch.button = button
+
+            if button == 2 then
+                local hit = editor.instanceAt(id, x, y)
+
+                if hit != nil then
+                    editor.removeRoomInstance(id, hit!.id)
+                end
+
+                return
+            end
+
+            local hit = editor.instanceAt(id, x, y)
+
+            if hit != nil then
+                scratch.dragging = hit!.id
+                scratch.selected = hit!.id
+                scratch.grabX = x - hit!.x
+                scratch.grabY = y - hit!.y
+                context.markNeedsBuild()
+
+                return
+            end
+
+            if object == 0 then
+                return
+            end
+
+            local px: integer, py: integer = snap(x, y, alt)
+            local added = editor.addRoomInstance(id, object, px, py)
+
+            scratch.dragging = added
+            scratch.selected = added
+            scratch.grabX = x - px
+            scratch.grabY = y - py
+        end
+
+        local drag = fn(x: integer, y: integer, alt: boolean) -> nil
+            if scratch.button == 2 then
+                local hit = editor.instanceAt(id, x, y)
+
+                if hit != nil then
+                    editor.removeRoomInstance(id, hit!.id)
+                end
+
+                return
+            end
+
+            local dragging = (scratch.dragging as integer?) ?? 0
+
+            if dragging == 0 then
+                return
+            end
+
+            local nx: integer, ny: integer = snap(
+                x - ((scratch.grabX as integer?) ?? 0),
+                y - ((scratch.grabY as integer?) ?? 0),
+                alt
+            )
+
+            editor.moveRoomInstance(id, dragging, nx, ny)
+        end
+
+        local release = fn() -> nil
+            scratch.button = 0
+            scratch.dragging = 0
+        end
+
+        local changeZoom = fn(step: integer) -> nil
+            local index = positionOf(zooms, level)
+
+            if index == 0 then
+                index = 1
+            end
+
+            zoom.set(zooms[Math.clamp(index + step, 1, #zooms)])
+        end
+
+        local selected = (scratch.selected as integer?) ?? 0
+        local items: PlacedItem[] = {}
+
+        for instance in editor.roomDrawOrder(id) do
+            items[#items + 1] = self.placed(instance, instance.id == selected)
+        end
+
+        local canvas = PlacementCanvas(
+            width: room.width,
+            height: room.height,
+            items: items,
+            fill: Argb.color(room.background),
+            gridX: room.snapX,
+            gridY: room.snapY,
+            showGrid: room.showGrid,
+            zoom: level,
+            cursor: cursor,
+            onPress: press,
+            onDrag: drag,
+            onRelease: release,
+            onZoom: changeZoom,
+            key: "canvas"
+        ).cursor("crosshair")
+
+        local toolbar = HStack(alignment: StackAlignment.Center, spacing: 6.0) do
+            Label("Snap X:")
+            NumberField(value: room.snapX, width: 48.0) do (n: integer)
+                editor.setRoomSnap(id, n, room.snapY, room.showGrid)
+            end
+            Label("Y:")
+            NumberField(value: room.snapY, width: 48.0) do (n: integer)
+                editor.setRoomSnap(id, room.snapX, n, room.showGrid)
+            end
+            Checkbox(value: room.showGrid, label: "Grid", onChanged: fn(on: boolean)
+                editor.setRoomSnap(id, room.snapX, room.snapY, on)
+            end)
+            Spacer()
+            ToolButton(
+                glyph: Glyphs.zoomOut,
+                tooltip: "Zoom out",
+                action: self.onlyIf(level > 1, () => changeZoom(-1))
+            )
+            Label(level * 100 .. "%").frame(width: 44.0)
+            ToolButton(
+                glyph: Glyphs.zoomIn,
+                tooltip: "Zoom in",
+                action: self.onlyIf(level < 8, () => changeZoom(1))
+            )
+        end.frame(height: 30.0)
+
+        return VStack(alignment: StackAlignment.Fill, spacing: 4.0) do
+            show(toolbar)
+            Edges.box(canvas, Palette.fieldBorder).expanded()
+            PixelReadout(cursor, room.width, room.height, #room.instances .. " instances")
+        end
     end
+
+    local fn placed(instance: RoomInstance, selected: boolean) -> PlacedItem
+        local left: integer, top: integer, width: integer, height: integer = self.editor.instanceBounds(
+            instance
+        )
+        local spriteId = self.editor.object(instance.objectId)?.spriteId ?? 0
+        local sprite = self.editor.sprite(spriteId)
+        local frame: SpriteFrame? = nil
+
+        if sprite != nil then
+            frame = sprite!.frame(1)
+        end
+
+        if frame == nil then
+            return PlacedItem(
+                instance.x,
+                instance.y,
+                width: width,
+                height: height,
+                selected: selected
+            )
+        end
+
+        return PlacedItem(
+            instance.x,
+            instance.y,
+            region: regionOf(frame!),
+            originX: instance.x - left,
+            originY: instance.y - top,
+            width: width,
+            height: height,
+            selected: selected
+        )
+    end
+
+    local fn thumbnail(objectId: integer) -> View
+        local spriteId = self.editor.object(objectId)?.spriteId ?? 0
+        local sprite = self.editor.sprite(spriteId)
+        local frame: SpriteFrame? = nil
+
+        if sprite != nil then
+            frame = sprite!.frame(1)
+        end
+
+        if frame == nil then
+            return Edges.box(
+                Icon(Glyphs.object, 24.0, Palette.textDisabled).centered(),
+                Palette.fieldBorder,
+                Palette.field
+            )
+        end
+
+        return Edges.box(
+            SpritePreview(frames: {regionOf(frame!)}, maxZoom: 3.0),
+            Palette.fieldBorder
+        )
+    end
+
+    local fn onlyIf(enabled: boolean, action: fn() -> nil) -> (fn() -> nil)?
+        if enabled then
+            return action
+        end
+
+        return nil
+    end
+end
+
+fn positionOf(values: integer[], value: integer) -> integer
+    for i = 1, #values do
+        if values[i] == value then
+            return i
+        end
+    end
+
+    return 0
 end

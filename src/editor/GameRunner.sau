@@ -1,0 +1,280 @@
+from model import *
+from GameBuilder import *
+
+export enum RunPhase
+    Idle = "idle",
+    Checking = "checking",
+    Running = "running"
+end
+
+export class BuildProblem
+    title: string
+    message: string
+    resourceId: integer
+    eventId: integer
+
+    fn init(title: string, message: string, resourceId: integer = 0, eventId: integer = 0)
+        self.title = title
+        self.message = message
+        self.resourceId = resourceId
+        self.eventId = eventId
+    end
+end
+
+export class GameRunner
+    phase: RunPhase
+    saule: string
+    onProblem: fn(BuildProblem) -> nil
+    onPhase: fn() -> nil
+
+    local process: Process?
+    local build: BuildResult?
+    local output: string[]
+
+    fn init()
+        self.phase = RunPhase.Idle
+        self.saule = "saule"
+        self.onProblem = (problem: BuildProblem) => nil
+        self.onPhase = () => nil
+        self.process = nil
+        self.build = nil
+        self.output = {}
+    end
+
+    fn start(project: GameProject, projectPath: string, runtimeFolder: string, lockFile: string) -> nil
+        self.stop()
+
+        local result = GameBuilder.build(project, projectPath, runtimeFolder, lockFile)
+
+        if result.problem != nil then
+            self.onProblem(BuildProblem("Can't run the game", result.problem!, result.resourceId))
+
+            return
+        end
+
+        self.build = result
+        self.launch(RunPhase.Checking, {"check", result.folder})
+    end
+
+    fn stop() -> nil
+        local process = self.process
+
+        if process != nil and process!.running() then
+            process!.kill()
+            process!.wait()
+        end
+
+        self.process = nil
+        self.setPhase(RunPhase.Idle)
+    end
+
+    fn label() -> string
+        if self.phase == RunPhase.Checking then
+            return "checking"
+        elseif self.phase == RunPhase.Running then
+            return "running"
+        end
+
+        return ""
+    end
+
+    fn poll() -> nil
+        local process = self.process
+
+        if process == nil then
+            return
+        end
+
+        self.drain(process!)
+
+        local code = process!.poll()
+
+        if code == nil then
+            return
+        end
+
+        self.drain(process!)
+        self.process = nil
+
+        local text = String.join("", self.output)
+        local phase = self.phase
+
+        if phase == RunPhase.Checking then
+            if code! == 0 then
+                self.launch(RunPhase.Running, {"run", self.build!.folder})
+            else
+                self.setPhase(RunPhase.Idle)
+                self.report("The game has an error", text)
+            end
+        elseif phase == RunPhase.Running then
+            self.setPhase(RunPhase.Idle)
+
+            if code! != 0 then
+                self.report("The game stopped with an error", text)
+            end
+        end
+    end
+
+    local fn launch(phase: RunPhase, args: string[]) -> nil
+        self.output = {}
+
+        local process = Os.spawn(self.saule, args)
+
+        if process == nil then
+            self.setPhase(RunPhase.Idle)
+            self.onProblem(
+                BuildProblem(
+                    "Can't run the game",
+                    "Couldn't start \"" .. self.saule .. "\". Is Saule installed and on the PATH?"
+                )
+            )
+
+            return
+        end
+
+        process!.closeStdin()
+        self.process = process
+        self.setPhase(phase)
+    end
+
+    local fn drain(process: Process) -> nil
+        while true do
+            local out = process.read()
+            local err = process.readErr()
+
+            if #out == 0 and #err == 0 then
+                return
+            end
+
+            self.output[#self.output + 1] = Bytes.toString(out) ?? ""
+            self.output[#self.output + 1] = Bytes.toString(err) ?? ""
+        end
+    end
+
+    local fn setPhase(phase: RunPhase) -> nil
+        if self.phase != phase then
+            self.phase = phase
+            self.onPhase()
+        end
+    end
+
+    local fn report(title: string, text: string) -> nil
+        local problem = GameRunner.firstProblem(text, self.build)
+
+        if problem == nil then
+            local trimmed = String.trim(text)
+
+            if trimmed == "" then
+                trimmed = "No details were printed."
+            end
+
+            self.onProblem(BuildProblem(title, trimmed))
+
+            return
+        end
+
+        problem!.title = title .. ": " .. problem!.title
+        self.onProblem(problem!)
+    end
+
+    static fn firstProblem(text: string, build: BuildResult?) -> BuildProblem?
+        local lines = String.split(text, "\n")
+        local message: string[] = {}
+        local help: string[] = {}
+        local file = ""
+        local line = 0
+        local found = false
+        local inHelp = false
+
+        for raw in lines do
+            local trimmed = String.trim(raw)
+
+            if String.starts(trimmed, "╰─▶") then
+                trimmed = String.trim(String.sub(trimmed, 4))
+            end
+
+            if String.starts(trimmed, "│") then
+                trimmed = String.trim(String.sub(trimmed, 2))
+            end
+
+            if String.starts(trimmed, "×") then
+                local said = String.trim(String.sub(trimmed, 2))
+
+                if not found then
+                    found = true
+                    message = {said}
+                elseif file == "" and #message > 0 and String.starts(message[1], "runtime error") then
+                    message = {said}
+                    help = {}
+                    inHelp = false
+                else
+                    break
+                end
+            elseif found and String.contains(raw, "─[") then
+                inHelp = false
+
+                if file == "" then
+                    local at = String.indexOf(raw, "─[") ?? 0
+                    local close = String.indexOf(raw, "]", at) ?? 0
+                    local parts = String.split(String.sub(raw, at + 2, close - 1), ":")
+
+                    if #parts >= 3 then
+                        file = parts[#parts - 2] ?? ""
+
+                        local base = String.match(file, "([^/]+)$")
+                        if base != nil then
+                            file = base![1]
+                        end
+
+                        line = (parts[#parts - 1] ?? "0") as integer? ?? 0
+                    end
+                end
+            elseif found and String.starts(trimmed, "help:") then
+                inHelp = true
+                help[#help + 1] = String.trim(String.sub(trimmed, 6))
+            elseif found and trimmed == "" then
+                inHelp = false
+            elseif found and inHelp then
+                help[#help + 1] = trimmed
+            elseif found and file == "" and #help == 0 and not String.match(trimmed, "^%d") then
+                message[#message + 1] = trimmed
+            elseif found and String.starts(trimmed, "stack trace") then
+                break
+            end
+        end
+
+        if not found then
+            return nil
+        end
+
+        local body = String.join(" ", message)
+
+        if #help > 0 then
+            body = body .. "\n\n" .. String.join(" ", help)
+        end
+
+        local span: SourceSpan? = nil
+        if build != nil and file != "" then
+            span = build!.locate(file, line)
+        end
+
+        if span == nil then
+            local where = ""
+
+            if file != "" then
+                where = " (" .. file .. ", line " .. line .. ")"
+            end
+
+            return BuildProblem("in the game's code" .. where, body)
+        end
+
+        local userLine = line - span!.firstLine + 1
+
+        return BuildProblem(
+            span!.label .. ", line " .. userLine,
+            body,
+            span!.resourceId,
+            span!.eventId
+        )
+    end
+end

@@ -29,6 +29,10 @@ export class ResourceEditor extends View
         return 220.0
     end
 
+    fn sidebarFills(context: BuildContext) -> boolean
+        return false
+    end
+
     fn body(context: BuildContext) -> View
         local column: View[] = {self.nameRow()}
 
@@ -36,7 +40,10 @@ export class ResourceEditor extends View
             column[#column + 1] = row
         end
 
-        column[#column + 1] = Spacer()
+        if not self.sidebarFills(context) then
+            column[#column + 1] = Spacer()
+        end
+
         column[#column + 1] = self.okButton()
 
         local sidebar = VStack(alignment: StackAlignment.Fill, spacing: 8.0, children: column).padding(

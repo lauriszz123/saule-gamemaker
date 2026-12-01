@@ -8,3 +8,4 @@ export from form import *
 export from preview import *
 export from dialogs import *
 export from paint import *
+export from placement import *

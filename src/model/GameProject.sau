@@ -7,10 +7,13 @@ from EventKind import *
 from EventCatalog import *
 from ObjectEvent import *
 from ObjectData import *
+from RoomData import *
 
 export class GameProject
     name: string
     changed: Signal
+
+    information: string
 
     local roots: table<string, ResourceGroup>
     local nextId: integer
@@ -20,6 +23,7 @@ export class GameProject
     fn init(name: string = "untitled")
         self.name = name
         self.changed = Signal()
+        self.information = ""
         self.roots = {}
         self.nextId = 1
         self.counters = {}
@@ -45,6 +49,22 @@ export class GameProject
         self.changed.emit()
 
         return resource
+    end
+
+    fn insert(resource: Resource) -> nil
+        self.root(resource.kind).add(resource)
+
+        if resource.id >= self.nextId then
+            self.nextId = resource.id + 1
+        end
+    end
+
+    fn counter(kind: ResourceKind) -> integer
+        return self.counters[kind.value] ?? 0
+    end
+
+    fn restoreCounter(kind: ResourceKind, value: integer) -> nil
+        self.counters[kind.value] = Math.max(value, 0)
     end
 
     fn find(id: integer) -> Resource?
@@ -80,6 +100,10 @@ export class GameProject
 
     fn object(id: integer) -> ObjectData?
         return self.find(id)?.object
+    end
+
+    fn room(id: integer) -> RoomData?
+        return self.find(id)?.room
     end
 
     fn descendsFrom(id: integer, ancestor: integer) -> boolean
@@ -174,6 +198,10 @@ export class GameProject
             if self.root(kind).remove(id) then
                 for resource in self.all(ResourceKind.Object) do
                     resource.object?.forget(id)
+                end
+
+                for resource in self.all(ResourceKind.Room) do
+                    resource.room?.forget(id)
                 end
 
                 self.changed.emit()

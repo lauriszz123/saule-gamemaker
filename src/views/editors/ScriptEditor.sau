@@ -17,9 +17,18 @@ export class ScriptEditor extends ResourceEditor
             self.okButton().frame(width: 80.0)
         end
 
+        local editor = self.editor
+        local id = self.resource.id
+
         return VStack(alignment: StackAlignment.Fill, spacing: 8.0) do
             show(strip)
-            TextArea(placeholder: "-- Saule code for " .. self.resource.name, softWrap: false).expanded()
+            TextArea(
+                value: self.resource.code,
+                placeholder: "-- Saule code for " .. self.resource.name,
+                softWrap: false
+            ) do (text: string)
+                editor.setResourceCode(id, text)
+            end.expanded()
         end.padding(8.0)
     end
 end

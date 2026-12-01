@@ -1,0 +1,114 @@
+from uikit import *
+from theme import Palette, Metrics, Glyphs
+from widgets.common import *
+from widgets.form import *
+from DialogFrame import *
+
+--- Asks a question in a modal window and reports which button was pressed.
+---
+--- The buttons sit right-aligned in the order given. Enter picks the first
+--- one, and Escape or the title bar's close button pick the last, so put the
+--- main answer first and the "Cancel" answer last.
+---
+--- ```saule
+--- openChoiceDialog(
+---     context,
+---     title: "Saule Maker",
+---     message: "Save changes to mygame?",
+---     choices: {"Save", "Don't Save", "Cancel"}
+--- ) do (index: integer)
+---     if index == 1 then save() end
+--- end
+--- ```
+---
+--- @param context Any build context in the window. Used to reach the overlay.
+--- @param title Text on the dialog's title bar.
+--- @param message The question. Long text wraps.
+--- @param choices Button labels, left to right. Needs at least one.
+--- @param glyph Material Icons codepoint shown on the title bar.
+--- @param width Dialog width in logical pixels.
+--- @param height Dialog height in logical pixels. Make it taller for long messages.
+--- @param onChoice Called with the 1-based index of the chosen button, after the dialog has closed. Can be given as a trailing `do … end` block.
+--- @return A handle that can close the dialog early, or `nil` if the context has no window yet.
+export fn openChoiceDialog(
+    context: BuildContext,
+    title: string,
+    message: string,
+    choices: string[],
+    glyph: integer = Glyphs.help,
+    width: float = 440.0,
+    height: float = 160.0,
+    onChoice: fn(integer) -> nil = (index: integer) => nil
+) -> OverlayHandle?
+    local owner = context.owner()
+
+    if owner == nil or #choices == 0 then
+        return nil
+    end
+
+    local overlay = owner!.overlay()
+    local entry = OverlayEntry() do
+        return Frame()
+    end
+
+    local handle = OverlayHandle(overlay, entry)
+
+    entry.builder = fn()
+        local choose = fn(index: integer) -> nil
+            handle.close()
+            onChoice(index)
+        end
+
+        local buttons: View[] = {}
+
+        for i = 1, #choices do
+            local index = i
+
+            buttons[#buttons + 1] = PushButton(
+                label: choices[i],
+                width: 100.0,
+                action: () => choose(index)
+            )
+        end
+
+        local body = VStack(alignment: StackAlignment.Fill, spacing: 12.0) do
+            Text(message, style: TextStyle(color: Palette.text, size: Metrics.fontSize)).expanded()
+            HStack(distribution: Distribution.End, spacing: 8.0, children: buttons).frame(
+                height: 26.0
+            )
+        end
+
+        local dialog = Focus(
+            modal: true,
+            autofocus: true,
+            tabStop: false,
+            onKeyDown: fn(event: KeyEvent)
+                if event.key == "escape" then
+                    choose(#choices)
+
+                    return true
+                end
+
+                if event.key == "return" then
+                    choose(1)
+
+                    return true
+                end
+
+                return false
+            end,
+            child: DialogFrame(title: title, glyph: glyph, onClose: () => choose(#choices)) do
+                body.padding(14.0)
+            end
+        )
+
+        return ModalBarrier(
+            color: Color.rgba(0, 0, 0, 0.18),
+            child: Center(child: dialog.frame(width: width, height: height))
+        )
+    end
+
+    overlay.insert(entry)
+
+    return handle
+end

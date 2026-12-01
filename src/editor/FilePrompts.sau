@@ -1,0 +1,21 @@
+export enum UnsavedChoice
+    Save = "save",
+    Discard = "discard",
+    Cancel = "cancel"
+end
+
+export class FilePrompts
+    open: fn(string, fn(string) -> nil) -> nil
+    save: fn(string, string, fn(string) -> nil) -> nil
+    unsaved: fn(string, fn(UnsavedChoice) -> nil) -> nil
+    tell: fn(string, string) -> nil
+    ask: fn(string, string, string[], fn(integer) -> nil) -> nil
+
+    fn init()
+        self.open = (folder: string, done: fn(string) -> nil) => nil
+        self.save = (folder: string, name: string, done: fn(string) -> nil) => nil
+        self.unsaved = (name: string, done: fn(UnsavedChoice) -> nil) => nil
+        self.tell = (title: string, message: string) => nil
+        self.ask = (title: string, message: string, choices: string[], done: fn(integer) -> nil) => nil
+    end
+end

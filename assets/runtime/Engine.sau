@@ -1,0 +1,1249 @@
+from shine import Graphics, Image, Keyboard, Mouse, Window
+from GameData import *
+
+export class AlarmDef
+    time: float
+    seconds: boolean
+    repeats: boolean
+    startOnCreate: boolean
+
+    fn init(time: float, seconds: boolean, repeats: boolean, startOnCreate: boolean)
+        self.time = time
+        self.seconds = seconds
+        self.repeats = repeats
+        self.startOnCreate = startOnCreate
+    end
+
+    fn steps() -> integer
+        if self.seconds then
+            return Math.max(Math.round(self.time * (Runtime.room.speed as float)) ?? 1, 1)
+        end
+
+        return Math.max(Math.round(self.time) ?? 1, 1)
+    end
+end
+
+export class Instance
+    id: integer = 0
+    objectIndex: integer = 0
+    x: float = 0.0
+    y: float = 0.0
+    xstart: float = 0.0
+    ystart: float = 0.0
+    xprevious: float = 0.0
+    yprevious: float = 0.0
+    hspeed: float = 0.0
+    vspeed: float = 0.0
+    speed: float = 0.0
+    direction: float = 0.0
+    friction: float = 0.0
+    gravity: float = 0.0
+    gravityDirection: float = 270.0
+    spriteIndex: integer = 0
+    maskIndex: integer = 0
+    imageIndex: float = 0.0
+    imageSpeed: float = 1.0
+    imageXscale: float = 1.0
+    imageYscale: float = 1.0
+    imageAngle: float = 0.0
+    imageAlpha: float = 1.0
+    depth: integer = 0
+    visible: boolean = true
+    solid: boolean = false
+    alive: boolean = true
+
+    alarms: table<string, integer> = {}
+    alarmDefs: table<string, AlarmDef> = {}
+
+    mouseOver: boolean = false
+    mouseWasOver: boolean = false
+    wasOutside: boolean = false
+    wasCrossing: boolean = false
+
+    local syncedSpeed: float = 0.0
+    local syncedDirection: float = 0.0
+    local syncedH: float = 0.0
+    local syncedV: float = 0.0
+
+    fn onCreate() -> nil
+    end
+
+    fn onDestroy() -> nil
+    end
+
+    fn onBeginStep() -> nil
+    end
+
+    fn onStep() -> nil
+    end
+
+    fn onEndStep() -> nil
+    end
+
+    fn onDraw() -> nil
+        drawSelf()
+    end
+
+    fn handleKeys() -> nil
+    end
+
+    fn runAlarm(name: string) -> nil
+    end
+
+    fn runUser(name: string) -> nil
+    end
+
+    fn runMouse() -> nil
+    end
+
+    fn runOther(name: string) -> nil
+    end
+
+    fn runCollisions() -> nil
+    end
+
+    fn defineAlarms() -> nil
+    end
+
+    fn stepMotion() -> nil
+        if self.speed != self.syncedSpeed or self.direction != self.syncedDirection then
+            self.fromPolar()
+        elseif self.hspeed != self.syncedH or self.vspeed != self.syncedV then
+            self.toPolar()
+        end
+
+        if self.friction != 0.0 and self.speed != 0.0 then
+            if self.speed > 0.0 then
+                self.speed = Math.max(self.speed - self.friction, 0.0)
+            else
+                self.speed = Math.min(self.speed + self.friction, 0.0)
+            end
+
+            self.fromPolar()
+        end
+
+        if self.gravity != 0.0 then
+            local r = Math.rad(self.gravityDirection)
+            self.hspeed += Math.cos(r) * self.gravity
+            self.vspeed -= Math.sin(r) * self.gravity
+            self.toPolar()
+        end
+
+        self.xprevious = self.x
+        self.yprevious = self.y
+        self.x += self.hspeed
+        self.y += self.vspeed
+        self.synchronize()
+    end
+
+    fn synchronize() -> nil
+        self.syncedSpeed = self.speed
+        self.syncedDirection = self.direction
+        self.syncedH = self.hspeed
+        self.syncedV = self.vspeed
+    end
+
+    fn stepAnimation() -> boolean
+        local sprite = Runtime.sprite(self.spriteIndex)
+
+        if sprite == nil or #sprite!.frames == 0 then
+            return false
+        end
+
+        local count = (#sprite!.frames) as float
+        local wrapped = false
+        self.imageIndex += self.imageSpeed
+
+        while self.imageIndex >= count do
+            self.imageIndex -= count
+            wrapped = true
+        end
+
+        while self.imageIndex < 0.0 do
+            self.imageIndex += count
+            wrapped = true
+        end
+
+        return wrapped
+    end
+
+    local fn fromPolar() -> nil
+        local r = Math.rad(self.direction)
+        self.hspeed = self.speed * Math.cos(r)
+        self.vspeed = -self.speed * Math.sin(r)
+    end
+
+    local fn toPolar() -> nil
+        self.speed = Math.sqrt(self.hspeed * self.hspeed + self.vspeed * self.vspeed)
+
+        if self.speed > 0.0 then
+            local degrees = Math.deg(Math.atan(-self.vspeed, self.hspeed))
+
+            if degrees < 0.0 then
+                degrees += 360.0
+            end
+
+            self.direction = degrees
+        end
+    end
+end
+
+export class ObjectEntry
+    id: integer
+    name: string
+    make: fn() -> Instance
+
+    fn init(id: integer, name: string, make: fn() -> Instance)
+        self.id = id
+        self.name = name
+        self.make = make
+    end
+end
+
+export class ObjectType<T: Instance>
+    id: integer
+    name: string
+    make: fn() -> T
+    cast: fn(Instance) -> T?
+
+    fn init(id: integer, name: string, make: fn() -> T, cast: fn(Instance) -> T?)
+        self.id = id
+        self.name = name
+        self.make = make
+        self.cast = cast
+
+        Runtime.register(ObjectEntry(id, name, fn() -> Instance
+            return make()
+        end))
+    end
+end
+
+export class Box
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+    fn init(left: float, top: float, right: float, bottom: float)
+        self.left = left
+        self.top = top
+        self.right = right
+        self.bottom = bottom
+    end
+
+    fn overlaps(other: Box) -> boolean
+        return self.left < other.right and other.left < self.right and self.top < other.bottom and other.top < self.bottom
+    end
+
+    fn contains(x: float, y: float) -> boolean
+        return x >= self.left and x < self.right and y >= self.top and y < self.bottom
+    end
+end
+
+export class Runtime
+    static data: GameData = GameData()
+    static room: RoomInfo = RoomInfo(0, "")
+    static instances: Instance[] = {}
+    static current: Instance? = nil
+    static objects: table<integer, ObjectEntry> = {}
+    static roomCode: fn(integer) -> nil = (roomId: integer) => nil
+    static nextId: integer = 100001
+    static ending: boolean = false
+    static pendingRoom: integer = 0
+    static drawColor: integer = 0x000000
+    static drawAlpha: float = 1.0
+    static mouseXNow: float = 0.0
+    static mouseYNow: float = 0.0
+    static wheel: float = 0.0
+
+    static local down: table<string, boolean> = {}
+    static local pressed: table<string, boolean> = {}
+    static local released: table<string, boolean> = {}
+    static local buttons: table<integer, boolean> = {}
+    static local buttonsPressed: table<integer, boolean> = {}
+    static local buttonsReleased: table<integer, boolean> = {}
+
+    static fn register(entry: ObjectEntry) -> nil
+        Runtime.objects[entry.id] = entry
+    end
+
+    static fn sprite(id: integer) -> SpriteInfo?
+        return Runtime.data.sprites[id]
+    end
+
+    static fn run(dataPath: string) -> nil
+        local data: GameData?, problem: string = GameData.load(dataPath)
+
+        if data == nil then
+            Io.stderr.write("game data: " .. problem .. "\n")
+
+            return
+        end
+
+        local first = data!.startRoom()!
+        Window.create(first.width, first.height, data!.name, false)
+
+        local missing = data!.loadImages()
+
+        if missing != nil then
+            Io.stderr.write("game data: " .. missing! .. "\n")
+            Window.close()
+
+            return
+        end
+
+        Runtime.data = data!
+        Window.setQuitOnEscape(true)
+        Runtime.enter(first, true)
+
+        while Window.isOpen() and not Runtime.ending do
+            Runtime.readInput(Window.pollEvents())
+            Runtime.step()
+
+            if Runtime.ending then
+                break
+            end
+
+            Runtime.draw()
+            Graphics.present()
+            Runtime.changeRoom()
+        end
+
+        for instance in Runtime.living() do
+            Runtime.call(instance, () => instance.runOther("gameEnd"))
+        end
+
+        if Window.isOpen() then
+            Window.close()
+        end
+    end
+
+    static fn enter(room: RoomInfo, starting: boolean) -> nil
+        Runtime.room = room
+        Runtime.instances = {}
+
+        local caption = room.caption
+        if caption == "" then
+            caption = Runtime.data.name
+        end
+
+        Window.setTitle(caption)
+        Window.setTargetFPS(room.speed)
+
+        local made: Instance[] = {}
+
+        for placed in room.instances do
+            local instance = Runtime.make(placed.objectId, placed.x as float, placed.y as float)
+
+            if instance != nil then
+                made[#made + 1] = instance!
+            end
+        end
+
+        for instance in made do
+            if instance.alive then
+                Runtime.call(instance, () => instance.onCreate())
+            end
+        end
+
+        Runtime.current = nil
+        Runtime.roomCode(room.id)
+
+        if starting then
+            for instance in Runtime.living() do
+                Runtime.call(instance, () => instance.runOther("gameStart"))
+            end
+        end
+
+        for instance in Runtime.living() do
+            Runtime.call(instance, () => instance.runOther("roomStart"))
+        end
+    end
+
+    static fn changeRoom() -> nil
+        local target = Runtime.pendingRoom
+
+        if target == 0 then
+            return
+        end
+
+        Runtime.pendingRoom = 0
+
+        local room = Runtime.data.room(target)
+
+        if room == nil then
+            return
+        end
+
+        for instance in Runtime.living() do
+            Runtime.call(instance, () => instance.runOther("roomEnd"))
+        end
+
+        Runtime.enter(room!, false)
+    end
+
+    static fn make(objectId: integer, x: float, y: float) -> Instance?
+        local entry = Runtime.objects[objectId]
+
+        if entry == nil then
+            return nil
+        end
+
+        local instance = entry!.make()
+        Runtime.place(instance, objectId, x, y)
+
+        return instance
+    end
+
+    static fn place(i: Instance, objectId: integer, x: float, y: float) -> nil
+        local info = Runtime.data.objects[objectId]
+
+        i.id = Runtime.nextId
+        Runtime.nextId += 1
+        i.objectIndex = objectId
+        i.x = x
+        i.y = y
+        i.xstart = x
+        i.ystart = y
+        i.xprevious = x
+        i.yprevious = y
+
+        if info != nil then
+            i.spriteIndex = info!.spriteId
+            i.maskIndex = info!.maskId
+            i.visible = info!.visible
+            i.solid = info!.solid
+            i.depth = info!.depth
+        end
+
+        i.synchronize()
+        i.defineAlarms()
+
+        for name, def in i.alarmDefs do
+            if def.startOnCreate then
+                i.alarms[name] = def.steps()
+            end
+        end
+
+        Runtime.instances[#Runtime.instances + 1] = i
+    end
+
+    static fn call(instance: Instance, event: fn() -> nil) -> nil
+        local previous = Runtime.current
+        Runtime.current = instance
+        event()
+        Runtime.current = previous
+    end
+
+    static fn living() -> Instance[]
+        local list: Instance[] = {}
+
+        for instance in Runtime.instances do
+            if instance.alive then
+                list[#list + 1] = instance
+            end
+        end
+
+        return list
+    end
+
+    static fn each(event: fn(Instance) -> nil) -> nil
+        for instance in Runtime.living() do
+            if instance.alive then
+                Runtime.call(instance, () => event(instance))
+            end
+        end
+    end
+
+    static fn step() -> nil
+        Runtime.each((i: Instance) => i.onBeginStep())
+        Runtime.stepAlarms()
+        Runtime.each((i: Instance) => i.handleKeys())
+        Runtime.updateMouseOver()
+        Runtime.each((i: Instance) => i.runMouse())
+        Runtime.each((i: Instance) => i.onStep())
+
+        for instance in Runtime.living() do
+            instance.stepMotion()
+        end
+
+        Runtime.each((i: Instance) => i.runCollisions())
+        Runtime.each((i: Instance) => i.onEndStep())
+        Runtime.stepBoundaries()
+
+        for instance in Runtime.living() do
+            if instance.stepAnimation() then
+                Runtime.call(instance, () => instance.runOther("animationEnd"))
+            end
+        end
+
+        local kept: Instance[] = {}
+
+        for instance in Runtime.instances do
+            if instance.alive then
+                kept[#kept + 1] = instance
+            end
+        end
+
+        Runtime.instances = kept
+    end
+
+    static fn stepAlarms() -> nil
+        for instance in Runtime.living() do
+            local names: string[] = {}
+
+            for name, left in instance.alarms do
+                names[#names + 1] = name
+            end
+
+            Table.sort(names, (a: string, b: string) => a < b)
+
+            for name in names do
+                local left = instance.alarms[name]
+
+                if left != nil and instance.alive then
+                    if left! <= 1 then
+                        instance.alarms[name] = nil
+                        local def = instance.alarmDefs[name]
+
+                        if def != nil and def!.repeats then
+                            instance.alarms[name] = def!.steps()
+                        end
+
+                        Runtime.call(instance, () => instance.runAlarm(name))
+                    else
+                        instance.alarms[name] = left! - 1
+                    end
+                end
+            end
+        end
+    end
+
+    static fn stepBoundaries() -> nil
+        local room = Box(0.0, 0.0, Runtime.room.width as float, Runtime.room.height as float)
+
+        for instance in Runtime.living() do
+            local box = Runtime.boxOf(instance, instance.x, instance.y) ?? Box(
+                instance.x,
+                instance.y,
+                instance.x + 0.001,
+                instance.y + 0.001
+            )
+            local inside = box.left >= room.left and box.top >= room.top and box.right <= room.right and box.bottom <= room.bottom
+            local outside = not box.overlaps(room)
+            local crossing = not outside and not inside
+
+            if outside and not instance.wasOutside then
+                Runtime.call(instance, () => instance.runOther("outsideRoom"))
+            end
+
+            if crossing and not instance.wasCrossing then
+                Runtime.call(instance, () => instance.runOther("intersectBoundary"))
+            end
+
+            instance.wasOutside = outside
+            instance.wasCrossing = crossing
+        end
+    end
+
+    static fn draw() -> nil
+        local bg = Runtime.room.background
+        Graphics.clear(
+            (((bg >> 16) & 0xFF) as float) / 255.0,
+            (((bg >> 8) & 0xFF) as float) / 255.0,
+            ((bg & 0xFF) as float) / 255.0
+        )
+
+        local order = Runtime.living()
+        local position: table<integer, integer> = {}
+
+        for i = 1, #order do
+            position[order[i].id] = i
+        end
+
+        Table.sort(order, fn(a: Instance, b: Instance) -> boolean
+            if a.depth != b.depth then
+                return a.depth > b.depth
+            end
+
+            return (position[a.id] ?? 0) < (position[b.id] ?? 0)
+        end)
+
+        Runtime.drawColor = 0x000000
+        Runtime.drawAlpha = 1.0
+
+        for instance in order do
+            if instance.visible and instance.alive then
+                Runtime.call(instance, () => instance.onDraw())
+            end
+        end
+
+        Runtime.current = nil
+    end
+
+    static fn readInput(events: table<any>) -> nil
+        Runtime.pressed = {}
+        Runtime.released = {}
+        Runtime.buttonsPressed = {}
+        Runtime.buttonsReleased = {}
+        Runtime.wheel = 0.0
+        Runtime.down = {}
+
+        for key in Keyboard.getKeysDown() do
+            Runtime.down[key] = true
+        end
+
+        for raw in events do
+            local event = raw as table<any>
+            local kind = (event[1] as string?) ?? ""
+
+            if kind == "keyPressed" then
+                local key = (event[2] as string?) ?? ""
+                Runtime.pressed[key] = true
+                Runtime.down[key] = true
+            elseif kind == "keyReleased" then
+                Runtime.released[(event[2] as string?) ?? ""] = true
+            elseif kind == "mousePressed" then
+                local button = (event[4] as integer?) ?? 0
+                Runtime.buttonsPressed[button] = true
+                Runtime.buttons[button] = true
+            elseif kind == "mouseReleased" then
+                local button = (event[4] as integer?) ?? 0
+                Runtime.buttonsReleased[button] = true
+            elseif kind == "wheelMoved" then
+                Runtime.wheel += (event[3] as float?) ?? 0.0
+            end
+        end
+
+        for button = 1, 3 do
+            if Mouse.isDown(button) then
+                Runtime.buttons[button] = true
+            elseif Runtime.buttonsPressed[button] != true then
+                Runtime.buttons[button] = nil
+            end
+        end
+
+        local mx: float, my: float = Mouse.getPosition()
+        Runtime.mouseXNow = mx
+        Runtime.mouseYNow = my
+    end
+
+    static fn isDown(key: string) -> boolean
+        return Runtime.check(Runtime.down, key)
+    end
+
+    static fn wasPressed(key: string) -> boolean
+        return Runtime.check(Runtime.pressed, key)
+    end
+
+    static fn wasReleased(key: string) -> boolean
+        return Runtime.check(Runtime.released, key)
+    end
+
+    static fn buttonDown(button: integer) -> boolean
+        return Runtime.buttons[button] == true
+    end
+
+    static fn buttonPressed(button: integer) -> boolean
+        return Runtime.buttonsPressed[button] == true
+    end
+
+    static fn buttonReleased(button: integer) -> boolean
+        return Runtime.buttonsReleased[button] == true
+    end
+
+    static local fn check(keys: table<string, boolean>, key: string) -> boolean
+        if key == "any" then
+            for name, on in keys do
+                return true
+            end
+
+            return false
+        end
+
+        if key == "none" then
+            for name, on in keys do
+                return false
+            end
+
+            return true
+        end
+
+        return keys[key] == true
+    end
+
+    static fn updateMouseOver() -> nil
+        for instance in Runtime.living() do
+            instance.mouseWasOver = instance.mouseOver
+            local box = Runtime.boxOf(instance, instance.x, instance.y)
+            instance.mouseOver = box != nil and box!.contains(Runtime.mouseXNow, Runtime.mouseYNow)
+        end
+    end
+
+    static fn mouseEvent(instance: Instance, detail: string) -> boolean
+        local over = instance.mouseOver
+
+        if detail == "leftButton" then
+            return over and Runtime.buttonDown(1)
+        elseif detail == "rightButton" then
+            return over and Runtime.buttonDown(2)
+        elseif detail == "middleButton" then
+            return over and Runtime.buttonDown(3)
+        elseif detail == "noButton" then
+            return over and not Runtime.buttonDown(1) and not Runtime.buttonDown(2) and not Runtime.buttonDown(
+                3
+            )
+        elseif detail == "leftPressed" then
+            return over and Runtime.buttonPressed(1)
+        elseif detail == "rightPressed" then
+            return over and Runtime.buttonPressed(2)
+        elseif detail == "middlePressed" then
+            return over and Runtime.buttonPressed(3)
+        elseif detail == "leftReleased" then
+            return over and Runtime.buttonReleased(1)
+        elseif detail == "rightReleased" then
+            return over and Runtime.buttonReleased(2)
+        elseif detail == "middleReleased" then
+            return over and Runtime.buttonReleased(3)
+        elseif detail == "mouseEnter" then
+            return over and not instance.mouseWasOver
+        elseif detail == "mouseLeave" then
+            return instance.mouseWasOver and not over
+        elseif detail == "wheelUp" then
+            return over and Runtime.wheel > 0.0
+        elseif detail == "wheelDown" then
+            return over and Runtime.wheel < 0.0
+        elseif detail == "globalLeftButton" then
+            return Runtime.buttonDown(1)
+        elseif detail == "globalRightButton" then
+            return Runtime.buttonDown(2)
+        elseif detail == "globalLeftPressed" then
+            return Runtime.buttonPressed(1)
+        elseif detail == "globalRightPressed" then
+            return Runtime.buttonPressed(2)
+        elseif detail == "globalLeftReleased" then
+            return Runtime.buttonReleased(1)
+        elseif detail == "globalRightReleased" then
+            return Runtime.buttonReleased(2)
+        end
+
+        return false
+    end
+
+    static fn boxOf(instance: Instance, x: float, y: float) -> Box?
+        local spriteId = instance.maskIndex
+
+        if spriteId == 0 then
+            spriteId = instance.spriteIndex
+        end
+
+        local sprite = Runtime.sprite(spriteId)
+
+        if sprite == nil or #sprite!.frames == 0 then
+            return nil
+        end
+
+        local s = sprite!
+        local x1 = x - (s.originX as float) * instance.imageXscale
+        local y1 = y - (s.originY as float) * instance.imageYscale
+        local x2 = x1 + (s.width as float) * instance.imageXscale
+        local y2 = y1 + (s.height as float) * instance.imageYscale
+
+        return Box(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2))
+    end
+
+    static fn touching(instance: Instance, x: float, y: float, candidates: Instance[]) -> Instance[]
+        local found: Instance[] = {}
+        local box = Runtime.boxOf(instance, x, y)
+
+        if box == nil then
+            return found
+        end
+
+        for other in candidates do
+            if other != instance and other.alive then
+                local otherBox = Runtime.boxOf(other, other.x, other.y)
+
+                if otherBox != nil and box!.overlaps(otherBox!) then
+                    found[#found + 1] = other
+                end
+            end
+        end
+
+        return found
+    end
+
+    static fn applyColor(alpha: float) -> nil
+        local c = Runtime.drawColor
+        Graphics.setColor(
+            (((c >> 16) & 0xFF) as float) / 255.0,
+            (((c >> 8) & 0xFF) as float) / 255.0,
+            ((c & 0xFF) as float) / 255.0,
+            alpha
+        )
+    end
+end
+
+export fn inherited() -> nil
+end
+
+export fn instanceCreate<T: Instance>(x: float, y: float, object: ObjectType<T>) -> T
+    local made = object.make()
+    Runtime.place(made, object.id, x, y)
+    Runtime.call(made, () => made.onCreate())
+
+    return made
+end
+
+export fn instanceDestroy(target: Instance? = nil) -> nil
+    local instance = target ?? Runtime.current
+
+    if instance == nil or not instance!.alive then
+        return
+    end
+
+    local i = instance!
+    i.alive = false
+    Runtime.call(i, () => i.onDestroy())
+end
+
+export fn instancesOf<T: Instance>(object: ObjectType<T>) -> T[]
+    local found: T[] = {}
+
+    for instance in Runtime.living() do
+        local typed = object.cast(instance)
+
+        if typed != nil then
+            found[#found + 1] = typed!
+        end
+    end
+
+    return found
+end
+
+export fn instanceNumber<T: Instance>(object: ObjectType<T>) -> integer
+    return #instancesOf(object)
+end
+
+export fn instanceExists<T: Instance>(object: ObjectType<T>) -> boolean
+    return #instancesOf(object) > 0
+end
+
+export fn instanceFind<T: Instance>(object: ObjectType<T>, n: integer) -> T?
+    local list = instancesOf(object)
+
+    if n < 0 or n >= #list then
+        return nil
+    end
+
+    return list[n + 1]
+end
+
+export fn instanceNearest<T: Instance>(x: float, y: float, object: ObjectType<T>) -> T?
+    local best: T? = nil
+    local bestDistance = Math.huge
+
+    for instance in instancesOf(object) do
+        local d = pointDistance(x, y, instance.x, instance.y)
+
+        if d < bestDistance then
+            bestDistance = d
+            best = instance
+        end
+    end
+
+    return best
+end
+
+export fn instancesTouching<T: Instance>(instance: Instance, object: ObjectType<T>) -> T[]
+    local found: T[] = {}
+    local candidates: Instance[] = {}
+
+    for each in instancesOf(object) do
+        candidates[#candidates + 1] = each
+    end
+
+    for other in Runtime.touching(instance, instance.x, instance.y, candidates) do
+        local typed = object.cast(other)
+
+        if typed != nil then
+            found[#found + 1] = typed!
+        end
+    end
+
+    return found
+end
+
+export fn collide(instance: Instance, other: Instance) -> boolean
+    if not instance.alive or not other.alive then
+        return false
+    end
+
+    if other.solid then
+        instance.x = instance.xprevious
+        instance.y = instance.yprevious
+    end
+
+    return true
+end
+
+export fn instancePlace<T: Instance>(x: float, y: float, object: ObjectType<T>) -> T?
+    local current = Runtime.current
+
+    if current == nil then
+        return nil
+    end
+
+    local candidates: Instance[] = {}
+
+    for each in instancesOf(object) do
+        candidates[#candidates + 1] = each
+    end
+
+    for other in Runtime.touching(current!, x, y, candidates) do
+        return object.cast(other)
+    end
+
+    return nil
+end
+
+export fn placeMeeting<T: Instance>(x: float, y: float, object: ObjectType<T>) -> boolean
+    return instancePlace(x, y, object) != nil
+end
+
+export fn placeFree(x: float, y: float) -> boolean
+    local current = Runtime.current
+
+    if current == nil then
+        return true
+    end
+
+    for other in Runtime.touching(current!, x, y, Runtime.living()) do
+        if other.solid then
+            return false
+        end
+    end
+
+    return true
+end
+
+export fn placeEmpty(x: float, y: float) -> boolean
+    local current = Runtime.current
+
+    if current == nil then
+        return true
+    end
+
+    return #Runtime.touching(current!, x, y, Runtime.living()) == 0
+end
+
+export fn positionMeeting<T: Instance>(x: float, y: float, object: ObjectType<T>) -> boolean
+    for instance in instancesOf(object) do
+        local box = Runtime.boxOf(instance, instance.x, instance.y)
+
+        if box != nil and box!.contains(x, y) then
+            return true
+        end
+    end
+
+    return false
+end
+
+export fn alarmSet(name: string, steps: integer = -1) -> nil
+    local current = Runtime.current
+
+    if current == nil then
+        return
+    end
+
+    local i = current!
+    local count = steps
+
+    if count < 0 then
+        local def = i.alarmDefs[name]
+        count = 30
+
+        if def != nil then
+            count = def!.steps()
+        end
+    end
+
+    if count <= 0 then
+        i.alarms[name] = nil
+    else
+        i.alarms[name] = count
+    end
+end
+
+export fn alarmGet(name: string) -> integer
+    local current = Runtime.current
+
+    if current == nil then
+        return -1
+    end
+
+    return current!.alarms[name] ?? -1
+end
+
+export fn alarmStop(name: string) -> nil
+    local current = Runtime.current
+
+    if current != nil then
+        current!.alarms[name] = nil
+    end
+end
+
+export fn eventUser(name: string) -> nil
+    local current = Runtime.current
+
+    if current != nil then
+        current!.runUser(name)
+    end
+end
+
+export fn motionSet(direction: float, speed: float) -> nil
+    local current = Runtime.current
+
+    if current != nil then
+        current!.direction = direction
+        current!.speed = speed
+    end
+end
+
+export fn moveTowardsPoint(x: float, y: float, speed: float) -> nil
+    local current = Runtime.current
+
+    if current != nil then
+        current!.direction = pointDirection(current!.x, current!.y, x, y)
+        current!.speed = speed
+    end
+end
+
+export fn keyboardCheck(key: string) -> boolean
+    return Runtime.isDown(key)
+end
+
+export fn keyboardCheckPressed(key: string) -> boolean
+    return Runtime.wasPressed(key)
+end
+
+export fn keyboardCheckReleased(key: string) -> boolean
+    return Runtime.wasReleased(key)
+end
+
+export fn mouseX() -> float
+    return Runtime.mouseXNow
+end
+
+export fn mouseY() -> float
+    return Runtime.mouseYNow
+end
+
+export fn mouseCheckButton(button: integer) -> boolean
+    return Runtime.buttonDown(button)
+end
+
+export fn mouseCheckButtonPressed(button: integer) -> boolean
+    return Runtime.buttonPressed(button)
+end
+
+export fn mouseCheckButtonReleased(button: integer) -> boolean
+    return Runtime.buttonReleased(button)
+end
+
+export fn drawSelf() -> nil
+    local current = Runtime.current
+
+    if current == nil then
+        return
+    end
+
+    local i = current!
+    drawSpriteExt(
+        i.spriteIndex,
+        Math.floor(i.imageIndex) ?? 0,
+        i.x,
+        i.y,
+        i.imageXscale,
+        i.imageYscale,
+        i.imageAngle,
+        i.imageAlpha
+    )
+end
+
+export fn drawSprite(sprite: integer, subimg: integer, x: float, y: float) -> nil
+    drawSpriteExt(sprite, subimg, x, y, 1.0, 1.0, 0.0, 1.0)
+end
+
+export fn drawSpriteExt(
+    sprite: integer,
+    subimg: integer,
+    x: float,
+    y: float,
+    xscale: float,
+    yscale: float,
+    angle: float,
+    alpha: float
+) -> nil
+    local info = Runtime.sprite(sprite)
+
+    if info == nil or #info!.frames == 0 then
+        return
+    end
+
+    local count = #info!.frames
+    local index = ((subimg % count) + count) % count + 1
+
+    Graphics.setColor(1.0, 1.0, 1.0, alpha)
+    Graphics.draw(
+        info!.frames[index],
+        x,
+        y,
+        -Math.rad(angle),
+        xscale,
+        yscale,
+        info!.originX as float,
+        info!.originY as float
+    )
+end
+
+export fn drawSetColor(color: integer) -> nil
+    Runtime.drawColor = color
+end
+
+export fn drawSetAlpha(alpha: float) -> nil
+    Runtime.drawAlpha = alpha
+end
+
+export fn drawText(x: float, y: float, text: string) -> nil
+    Runtime.applyColor(Runtime.drawAlpha)
+    Graphics.print(text, x, y)
+end
+
+export fn drawRectangle(x1: float, y1: float, x2: float, y2: float, outline: boolean) -> nil
+    Runtime.applyColor(Runtime.drawAlpha)
+
+    local mode = "fill"
+    if outline then
+        mode = "line"
+    end
+
+    Graphics.rectangle(
+        mode,
+        Math.min(x1, x2),
+        Math.min(y1, y2),
+        Math.abs(x2 - x1),
+        Math.abs(y2 - y1)
+    )
+end
+
+export fn drawCircle(x: float, y: float, r: float, outline: boolean) -> nil
+    Runtime.applyColor(Runtime.drawAlpha)
+
+    local mode = "fill"
+    if outline then
+        mode = "line"
+    end
+
+    Graphics.circle(mode, x, y, r)
+end
+
+export fn makeColorRgb(r: integer, g: integer, b: integer) -> integer
+    return (Math.clamp(r, 0, 255) << 16) | (Math.clamp(g, 0, 255) << 8) | Math.clamp(b, 0, 255)
+end
+
+export fn roomCurrent() -> integer
+    return Runtime.room.id
+end
+
+export fn roomWidth() -> integer
+    return Runtime.room.width
+end
+
+export fn roomHeight() -> integer
+    return Runtime.room.height
+end
+
+export fn roomSpeed() -> integer
+    return Runtime.room.speed
+end
+
+export fn roomGoto(room: integer) -> nil
+    if Runtime.data.room(room) != nil then
+        Runtime.pendingRoom = room
+    end
+end
+
+export fn roomGotoNext() -> nil
+    local index = Runtime.data.roomIndex(Runtime.room.id)
+
+    if index >= 1 and index < #Runtime.data.rooms then
+        Runtime.pendingRoom = Runtime.data.rooms[index + 1].id
+    end
+end
+
+export fn roomGotoPrevious() -> nil
+    local index = Runtime.data.roomIndex(Runtime.room.id)
+
+    if index > 1 then
+        Runtime.pendingRoom = Runtime.data.rooms[index - 1].id
+    end
+end
+
+export fn roomRestart() -> nil
+    Runtime.pendingRoom = Runtime.room.id
+end
+
+export fn roomFirst() -> integer
+    return Runtime.data.rooms[1].id
+end
+
+export fn roomLast() -> integer
+    return Runtime.data.rooms[#Runtime.data.rooms].id
+end
+
+export fn gameEnd() -> nil
+    Runtime.ending = true
+end
+
+export fn showDebugMessage(text: string) -> nil
+    println(text)
+end
+
+export fn random(n: float) -> float
+    return Math.random() * n
+end
+
+export fn irandom(n: integer) -> integer
+    return Math.random(0, n)
+end
+
+export fn randomRange(lo: float, hi: float) -> float
+    return lo + Math.random() * (hi - lo)
+end
+
+export fn irandomRange(lo: integer, hi: integer) -> integer
+    return Math.random(lo, hi)
+end
+
+export fn pointDistance(x1: float, y1: float, x2: float, y2: float) -> float
+    return Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1))
+end
+
+export fn pointDirection(x1: float, y1: float, x2: float, y2: float) -> float
+    local degrees = Math.deg(Math.atan(y1 - y2, x2 - x1))
+
+    if degrees < 0.0 then
+        degrees += 360.0
+    end
+
+    return degrees
+end
+
+export fn lengthdirX(length: float, direction: float) -> float
+    return length * Math.cos(Math.rad(direction))
+end
+
+export fn lengthdirY(length: float, direction: float) -> float
+    return -length * Math.sin(Math.rad(direction))
+end
