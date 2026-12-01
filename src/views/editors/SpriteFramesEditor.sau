@@ -5,25 +5,6 @@ from theme import *
 from widgets import *
 from SpriteRegions import *
 
--- ============================================================================
--- SpriteFramesEditor
--- ============================================================================
---
--- The Sprite Editor, opened with "Edit Sprite": every subimage of a sprite
--- as a thumbnail, with a tool strip to add, duplicate, delete and reorder
--- them.
---
---   ┌──────────────────────────────────────────────────────┐
---   │ [+ file] [⧉] [🗑] [◀] [▶] | [props]                  │
---   ├──────────────────────────────────────────────────────┤
---   │ ┌────┐ ┌────┐ ┌────┐ ┌────┐                          │
---   │ │ ▓▓ │ │ ▓▓ │ │ ▓▓ │ │ ▓▓ │                          │
---   │ └────┘ └────┘ └────┘ └────┘                          │
---   │ image 0 image 1 …                                    │
---   ├──────────────────────────────────────────────────────┤
---   │ 4 subimages · 16 × 16                                │
---   └──────────────────────────────────────────────────────┘
-
 export class SpriteFramesEditor extends View
     editor: Editor
     resourceId: integer
@@ -173,8 +154,6 @@ export class SpriteFramesEditor extends View
     end
 end
 
--- One subimage in the gallery: its picture and its number underneath.
--- Double-clicking it opens the image editor on it.
 export class FrameThumb extends View
     region: ImageRegion
     label: string

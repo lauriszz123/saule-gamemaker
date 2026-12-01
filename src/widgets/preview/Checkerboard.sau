@@ -1,17 +1,19 @@
 from shine import Graphics
 from uikit import *
 
--- ============================================================================
--- Checkerboard
--- ============================================================================
---
--- The grey-and-white squares that mean "transparent" behind an image. As a
--- view it fills whatever it is given; `Checkerboard.fill` paints the same
--- pattern into any rectangle, for views that draw an image over it.
-
+--- The white and light-grey squares that show transparency behind an image.
+---
+--- As a view it fills the room it is given. To paint the pattern from another
+--- view's `paint`, use `Checkerboard.fill`.
+---
+--- ```saule
+--- ZStack(children: {Checkerboard(cell: 6.0), picture})
+--- ```
 export class Checkerboard extends View
     cell: float
 
+    --- @param cell Side of one square in logical pixels.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(cell: float = 8.0, key: string? = nil)
         self.super(key)
 
@@ -26,7 +28,13 @@ export class Checkerboard extends View
         Checkerboard.fill(x, y, el.size.width, el.size.height, self.cell)
     end
 
-    -- Paint the pattern into a rectangle, clipped to it.
+    --- Paints the checkerboard into a rectangle, clipped to it. Call it from a `paint` method.
+    ---
+    --- @param x Left edge in screen coordinates.
+    --- @param y Top edge in screen coordinates.
+    --- @param w Width of the rectangle.
+    --- @param h Height of the rectangle.
+    --- @param cell Side of one square.
     static fn fill(x: float, y: float, w: float, h: float, cell: float = 8.0) -> nil
         Color.hex(0xFFFFFF).apply()
         Graphics.rectangle("fill", x, y, w, h)
@@ -41,7 +49,6 @@ export class Checkerboard extends View
         while cy < h do
             local cx = 0.0
 
-            -- Odd rows start one cell in, which is what makes it a checkerboard.
             if row % 2 == 1 then
                 cx = cell
             end

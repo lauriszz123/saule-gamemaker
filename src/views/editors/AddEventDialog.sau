@@ -4,24 +4,6 @@ from editor import *
 from theme import *
 from widgets import *
 
--- ============================================================================
--- openAddEventDialog
--- ============================================================================
---
--- Pick an event to add to an object — or, given `changing`, what to turn an
--- existing event into. `onDone` gets the id of the event added or changed.
---
---   ┌─ Add Event ─────────────────────────────────────────── × ┐
---   │ ┌──────────────┐  ⌨ Key Press                            │
---   │ │ 💡 Create     │  Runs once, the step a key goes down.    │
---   │ │ 🗑 Destroy    │  Key:                                    │
---   │ │ ⏰ Alarm      │  ┌────────────────────────────────────┐  │
---   │ │ 🚶 Step       │  │ <any key>                          │  │
---   │ │ …            │  │ Left                               │  │
---   │ └──────────────┘  └────────────────────────────────────┘  │
---   │                                       [ Add ] [ Cancel ]  │
---   └───────────────────────────────────────────────────────────┘
-
 export fn openAddEventDialog(
     context: BuildContext,
     editor: Editor,
@@ -67,10 +49,6 @@ export fn openAddEventDialog(
     return handle
 end
 
--- ============================================================================
--- AddEventDialog
--- ============================================================================
-
 export class AddEventDialog extends View
     editor: Editor
     objectId: integer
@@ -100,7 +78,6 @@ export class AddEventDialog extends View
         local project = editor.project
         local kinds = EventKinds.all()
 
-        -- Start on the event being changed, or on Create.
         local start = self.changing
         local startKind = 1
         local startDetail = ""
@@ -125,7 +102,6 @@ export class AddEventDialog extends View
         local detail = detailState.text(startDetail)
         local target = targetState.int(startTarget)
 
-        -- Collisions need another object; start on the first one.
         local objects = project.all(ResourceKind.Object)
         if kind == EventKind.Collision and target == 0 and #objects > 0 then
             target = objects[1].id
@@ -160,8 +136,6 @@ export class AddEventDialog extends View
 
             kindState.set(index)
 
-            -- A fresh detail for the new kind — but keep a typed name when
-            -- switching between Alarm and User.
             if not (next.isNamed() and kind.isNamed()) then
                 detailState.set(EventCatalog.first(next))
             end
@@ -259,7 +233,6 @@ export class AddEventDialog extends View
         end)
     end
 
-    -- What to pick for the kind: a name, an object, or one of a list.
     local fn detailArea(
         kind: EventKind,
         detail: string,

@@ -2,33 +2,23 @@ from uikit import *
 from theme import Palette, Metrics
 from widgets.common import *
 
--- ============================================================================
--- ChoiceList
--- ============================================================================
---
--- A boxed, scrolling list of rows to pick one from — an object's events,
--- the keys in the Add Event dialog. Click selects; double-click activates
--- (opens, confirms); right-click selects and hands the click's window
--- position over for a context menu.
---
---     ChoiceList(items: rows, selected: current, onSelect: fn(i: integer)
---         pick.set(i)
---     end)
---
--- Rows are referred to by position; the caller keeps what they stand for.
-
+--- One row of a `ChoiceList`: a label with an optional glyph and note.
 export class ChoiceItem
     label: string
     glyph: integer?
     glyphColor: Color?
 
-    -- A greyed-out row: still selectable, but plainly not the main thing —
-    -- an event inherited from a parent, say.
+    --- Draws the row greyed out. It stays selectable, for secondary entries such as inherited ones.
     muted: boolean
 
-    -- Small text after the label: "(from parent)".
+    --- Small muted text after the label, such as `"(from parent)"`.
     note: string
 
+    --- @param label The row's text.
+    --- @param glyph Material Icons codepoint shown before the label.
+    --- @param glyphColor Tint for the glyph. Defaults to the text colour.
+    --- @param muted Draws the row greyed out while keeping it selectable.
+    --- @param note Small text after the label. Empty for none.
     fn init(
         label: string,
         glyph: integer? = nil,
@@ -44,6 +34,22 @@ export class ChoiceItem
     end
 end
 
+--- A boxed, scrolling list of rows to pick one from.
+---
+--- Click selects, double-click activates, and right-click selects and asks for a
+--- context menu at the pointer. Rows are referred to by their 1-based position,
+--- so the caller keeps what each row stands for. With no items, `emptyText`
+--- shows in the middle.
+---
+--- ```saule
+--- ChoiceList(
+---     items: rows,
+---     selected: current,
+---     emptyText: "No events",
+---     onSelect: (i: integer) => pick.set(i),
+---     onActivate: (i: integer) => open(i)
+--- )
+--- ```
 export class ChoiceList extends View
     items: ChoiceItem[]
     selected: integer
@@ -52,6 +58,13 @@ export class ChoiceList extends View
     onActivate: fn(integer) -> nil
     onMenu: (fn(integer, float, float) -> nil)?
 
+    --- @param items The rows, top to bottom.
+    --- @param selected 1-based index of the highlighted row, or `0` for none.
+    --- @param emptyText Shown in grey in the middle when there are no items.
+    --- @param onSelect Called with a row's index when it is pressed or right-clicked.
+    --- @param onActivate Called with a row's index when it is double-clicked.
+    --- @param onMenu Called on right-click with the row's index and the pointer position in window coordinates, after `onSelect`. `nil` disables right-click.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         items: ChoiceItem[] = {},
         selected: integer = 0,
@@ -118,7 +131,7 @@ export class ChoiceList extends View
     end
 end
 
--- One row: glyph, label, note.
+--- One row of a `ChoiceList`: glyph, label and note, highlighted when selected.
 export class ChoiceRow extends View
     item: ChoiceItem
     selected: boolean
@@ -126,6 +139,12 @@ export class ChoiceRow extends View
     onActivate: fn() -> nil
     onMenu: (fn(float, float) -> nil)?
 
+    --- @param item What the row shows.
+    --- @param selected Draws the row highlighted.
+    --- @param onSelect Called when the row is pressed.
+    --- @param onActivate Called when the row is double-clicked.
+    --- @param onMenu Called on right-click with the pointer position in window coordinates. `nil` ignores right-click.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         item: ChoiceItem,
         selected: boolean,

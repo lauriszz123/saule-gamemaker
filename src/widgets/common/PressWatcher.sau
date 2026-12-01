@@ -1,24 +1,23 @@
 from uikit import *
 
--- ============================================================================
--- PressWatcher
--- ============================================================================
---
--- Hear about every press inside a subtree *without* taking it.
---
--- A press is normally claimed by the front-most view that wants it, and the
--- views behind it never hear of it. That is wrong for an editor window: a
--- click on a text field inside it has to bring the whole window to the front
--- *and* still place the caret.
---
--- So a transparent `PressSpy` is laid over the child, in front of it. It sees
--- the press first, reports it, and declines it, so the walk carries on into
--- the child exactly as if the spy were not there.
-
+--- Reports every press inside its child without taking the press away.
+---
+--- Normally only the front-most view that wants a press receives it. An editor
+--- window needs more: a click on a field inside it must bring the window to the
+--- front and still place the caret. `PressWatcher` lays a transparent
+--- `PressSpy` over the child that sees the press first, reports it, and lets it
+--- carry on to the child.
+---
+--- ```saule
+--- PressWatcher(onPress: () => workspace.focus(doc), child: content)
+--- ```
 export class PressWatcher extends View
     child: View?
     onPress: fn() -> nil
 
+    --- @param onPress Called on every pointer press inside the child, before the child handles it.
+    --- @param child The subtree to watch.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(onPress: fn() -> nil, child: View? = nil, key: string? = nil)
         self.super(key)
 
@@ -31,9 +30,14 @@ export class PressWatcher extends View
     end
 end
 
+--- A transparent layer that calls `onPress` on each press inside it and never claims the press.
+---
+--- `PressWatcher` uses it. On its own it fills whatever room it is given.
 export class PressSpy extends View
     onPress: fn() -> nil
 
+    --- @param onPress Called on every pointer press inside the spy's bounds.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(onPress: fn() -> nil, key: string? = nil)
         self.super(key)
 
@@ -52,7 +56,6 @@ export class PressSpy extends View
             self.onPress()
         end
 
-        -- Never claim: the press still belongs to whatever is underneath.
         return false
     end
 end

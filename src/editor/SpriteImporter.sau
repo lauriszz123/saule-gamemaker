@@ -2,18 +2,7 @@ from shine import Graphics, Image
 from model import SpriteFrame
 from util import Parse
 
--- ============================================================================
--- SpriteImporter
--- ============================================================================
---
--- Turn a PNG on disk into sprite frames, or make a blank one.
---
--- A file named like `coin_strip8.png` is a *strip*: eight equal frames laid
--- side by side, cut here into eight `SpriteFrame`s. Anything else is a single
--- frame of the whole image.
-
 export class SpriteImporter
-    -- The frames in `path`, or nil when it isn't a readable PNG.
     static fn read(path: string) -> SpriteFrame[]?
         local image = Graphics.loadImage(path)
 
@@ -24,8 +13,6 @@ export class SpriteImporter
         local width: integer, height: integer = image!.getDimensions()
         local count = SpriteImporter.stripCount(path)
 
-        -- A strip that doesn't divide evenly is read as one image rather
-        -- than cut into frames of the wrong size.
         if count < 1 or width % count != 0 then
             count = 1
         end
@@ -34,8 +21,6 @@ export class SpriteImporter
             return {SpriteFrame(image!, width, height, path)}
         end
 
-        -- Each cell becomes an image of its own, so a frame can be edited
-        -- without touching its neighbours.
         local frameWidth = width / count
         local frames: SpriteFrame[] = {}
 
@@ -51,12 +36,10 @@ export class SpriteImporter
         return frames
     end
 
-    -- A transparent frame to draw on.
     static fn blank(width: integer, height: integer) -> SpriteFrame
         return SpriteFrame(Graphics.newBlankImage(width, height), width, height)
     end
 
-    -- 8 for "…_strip8.png", 1 for a name that isn't a strip.
     static fn stripCount(path: string) -> integer
         local found = String.match(String.lower(path), "_strip(%d+)%.png$")
 

@@ -4,24 +4,6 @@ from editor import *
 from theme import *
 from widgets import *
 
--- ============================================================================
--- ResourceEditor
--- ============================================================================
---
--- The base every "<Kind> Properties" window extends. They all share one
--- shape — a column of properties down the left with the name at the top and
--- OK at the bottom, and the kind's own work area filling the right:
---
---   ┌──────────────┬───────────────────────────────┐
---   │ Name: [____] │                               │
---   │ …            │    work area (preview, room,  │
---   │              │    events, code …)            │
---   │ [   OK    ]  │                               │
---   └──────────────┴───────────────────────────────┘
---
--- A subclass overrides `properties()` and `workArea()`; the frame round them
--- is drawn once, here.
-
 export class ResourceEditor extends View
     editor: Editor
     resource: Resource
@@ -35,15 +17,10 @@ export class ResourceEditor extends View
         self.documentId = documentId
     end
 
-    -- The controls under the name. Override to add a kind's own. `context`
-    -- is this window's, for state that belongs to the view rather than the
-    -- game (which subimage is showing, say).
     fn properties(context: BuildContext) -> View[]
         return {}
     end
 
-    -- The right-hand side. `nil` means the kind has none, and the property
-    -- column takes the whole window.
     fn workArea(context: BuildContext) -> View?
         return nil
     end
@@ -78,9 +55,6 @@ export class ResourceEditor extends View
         end
     end
 
-    -- --- Pieces subclasses reuse ---------------------------------------------------
-
-    -- "Name: [sprite0]" — renaming here renames everywhere at once.
     fn nameRow() -> View
         local id = self.resource.id
 
@@ -93,7 +67,6 @@ export class ResourceEditor extends View
         )
     end
 
-    -- Closes this window.
     fn okButton() -> View
         local workspace = self.editor.workspace
         local documentId = self.documentId
@@ -103,12 +76,10 @@ export class ResourceEditor extends View
         end
     end
 
-    -- A muted line of text, for read-only facts like "Width: 0".
     fn fact(text: string) -> View
         return Label(text, color: Palette.textMuted)
     end
 
-    -- A small heading over a group of properties.
     fn heading(text: string) -> View
         return Label(text, color: Palette.text, size: Metrics.smallFontSize)
     end

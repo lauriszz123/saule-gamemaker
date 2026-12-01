@@ -1,15 +1,9 @@
 from uikit import Color, View, claimed
 
--- ============================================================================
--- MdiFrame
--- ============================================================================
---
--- Everything an `MdiArea` needs to draw one child window: where it is, what
--- its title says, what state it is in, and what goes inside it.
---
--- It is a description, rebuilt from the editor's documents every frame, not
--- the window itself — the area turns frames into `MdiWindow` views.
-
+--- Everything an `MdiArea` needs to draw one child window: where it is, its title, its state, and its content.
+---
+--- It is a description, rebuilt from the caller's data whenever that changes.
+--- The area turns each one into an `MdiWindow`.
 export class MdiFrame
     id: string
     title: string
@@ -27,6 +21,18 @@ export class MdiFrame
 
     content: View?
 
+    --- @param id Stable, unique id. Every callback of the area reports windows by it.
+    --- @param title Text on the title bar.
+    --- @param glyph Material Icons codepoint shown at the left of the title bar.
+    --- @param glyphColor Accepted but not used yet. The title bar draws the glyph in the title text colour.
+    --- @param x Left edge, relative to the area.
+    --- @param y Top edge, relative to the area.
+    --- @param width Width including the border.
+    --- @param height Height including the title bar and border.
+    --- @param active Draws the window focused. Inactive windows are washed out.
+    --- @param maximized Fills the whole area.
+    --- @param minimized Shrinks to a title bar parked along the bottom of the area.
+    --- @param content The view shown inside the window.
     fn init(
         id: string,
         title: string,

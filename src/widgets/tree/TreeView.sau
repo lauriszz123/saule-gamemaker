@@ -3,27 +3,24 @@ from theme import Palette
 from TreeNode import *
 from TreeRow import *
 
--- ============================================================================
--- TreeView
--- ============================================================================
---
--- A scrolling, expandable tree of `TreeNode`s.
---
---     TreeView(
---         roots: nodes,
---         expanded: expandedIds,          -- table<string, boolean>
---         selectedId: selection,
---         onToggle: fn(node) … end,
---         onSelect: fn(node) … end,
---         onActivate: fn(node) … end,     -- double-click
---         onContextMenu: fn(node, x, y) … end
---     )
---
--- It is fully *controlled*: which folders are open and which node is
--- selected are handed in, and every change is reported back out. The tree
--- keeps no state of its own, so whoever owns the data can also open a folder
--- or move the selection — when a new resource is created, for instance.
-
+--- A scrolling, expandable tree of `TreeNode`s.
+---
+--- It is fully controlled. The caller passes in which folders are open and which
+--- node is selected, and the tree reports every change back without keeping any
+--- state itself, so the caller can also open folders or move the selection.
+--- Double-clicking a node that can expand also toggles it.
+---
+--- ```saule
+--- TreeView(
+---     roots: nodes,
+---     expanded: expandedIds,
+---     selectedId: selection,
+---     onToggle: fn(node: TreeNode) … end,
+---     onSelect: fn(node: TreeNode) … end,
+---     onActivate: fn(node: TreeNode) … end,
+---     onContextMenu: fn(node: TreeNode, x: float, y: float) … end
+--- )
+--- ```
 export class TreeView extends View
     roots: TreeNode[]
     expanded: table<string, boolean>
@@ -33,6 +30,14 @@ export class TreeView extends View
     onActivate: fn(TreeNode) -> nil
     onContextMenu: fn(TreeNode, float, float) -> nil
 
+    --- @param roots The top-level nodes.
+    --- @param expanded Ids of the nodes that are open, mapped to `true`.
+    --- @param selectedId Id of the selected node, or `nil` for none.
+    --- @param onToggle Called when a node should open or close. Update `expanded` in response.
+    --- @param onSelect Called when a node is pressed. Update `selectedId` in response.
+    --- @param onActivate Called when a node is double-clicked.
+    --- @param onContextMenu Called on right-click with the node and the pointer position in window coordinates.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         roots: TreeNode[],
         expanded: table<string, boolean>,
@@ -54,6 +59,10 @@ export class TreeView extends View
         self.onContextMenu = onContextMenu
     end
 
+    --- Whether `node` is open in this tree.
+    ---
+    --- @param node The node to check.
+    --- @return `true` if its id is in `expanded`.
     fn isExpanded(node: TreeNode) -> boolean
         return self.expanded[node.id] == true
     end
@@ -72,7 +81,6 @@ export class TreeView extends View
         )
     end
 
-    -- Depth-first: a row for this node, then — if it is open — its children.
     local fn collect(node: TreeNode, depth: integer, rows: View[]) -> nil
         local open = self.isExpanded(node)
 
@@ -88,8 +96,6 @@ export class TreeView extends View
                 self.onSelect(node)
             end,
             onActivate: fn()
-                -- Double-clicking a folder opens or closes it, as well as
-                -- telling the owner.
                 if node.canExpand() then
                     self.onToggle(node)
                 end

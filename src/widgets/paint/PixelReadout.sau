@@ -2,21 +2,25 @@ from uikit import *
 from theme import Palette, Metrics
 from PixelCanvas import *
 
--- ============================================================================
--- PixelReadout
--- ============================================================================
---
--- One line of status under a pixel canvas: which pixel the pointer is on,
--- plus whatever fixed text the owner adds (the image size, the tool). It
--- reads the shared `PixelCursor` when it paints, so it keeps up with the
--- pointer without anything rebuilding.
-
+--- A status line for a `PixelCanvas`: the pixel under the pointer, the image size, the zoom, and any extra text.
+---
+--- It reads the shared `PixelCursor` each time it paints, so it follows the
+--- pointer without rebuilding.
+---
+--- ```saule
+--- PixelReadout(cursor: cursor, width: 32, height: 32, extra: "Pencil")
+--- ```
 export class PixelReadout extends View
     cursor: PixelCursor
     width: integer
     height: integer
     extra: string
 
+    --- @param cursor The cursor the canvas updates. Pass the same object to both.
+    --- @param width Image width in pixels.
+    --- @param height Image height in pixels.
+    --- @param extra Text added at the end of the line. Empty for none.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         cursor: PixelCursor,
         width: integer,

@@ -1,11 +1,3 @@
--- ============================================================================
--- Shortcut
--- ============================================================================
---
--- A key combination that runs a command: `Shortcut("s", ctrl: true)` is
--- Ctrl+S. It knows how to describe itself for a menu ("Ctrl+S") and whether
--- a key press matches it — and nothing about the UI the press came from.
-
 export class Shortcut
     key: string
     ctrl: boolean
@@ -23,7 +15,6 @@ export class Shortcut
         return self.key == key and self.ctrl == ctrl and self.shift == shift and self.alt == alt
     end
 
-    -- "Ctrl+Shift+S", "F5", "Del"
     fn label() -> string
         local text = ""
 
@@ -42,7 +33,6 @@ export class Shortcut
         return text .. Shortcut.keyName(self.key)
     end
 
-    -- How an engine key name reads in a menu.
     static fn keyName(key: string) -> string
         if key == "delete" then
             return "Del"

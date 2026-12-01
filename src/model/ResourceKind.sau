@@ -1,11 +1,3 @@
--- ============================================================================
--- ResourceKind
--- ============================================================================
---
--- The nine kinds of resource a game is made of, in the order the resource
--- tree shows them. The value doubles as the stem of a new resource's default
--- name: the first sprite is `sprite0`, the next `sprite1`, and so on.
-
 export enum ResourceKind
     Sprite = "sprite",
     Sound = "sound",
@@ -16,8 +8,6 @@ export enum ResourceKind
     TimeLine = "timeline",
     Object = "object",
     Room = "room"
-
-    -- "Sprite", "Time Line", …
 
     fn title() -> string
         return match self
@@ -33,15 +23,11 @@ export enum ResourceKind
         end
     end
 
-    -- The name of the folder this kind lives in: "Sprites", "Time Lines", …
-
     fn plural() -> string
         return self.title() .. "s"
     end
 end
 
--- Every kind, in tree order. An enum can't be iterated, so the order lives
--- here once instead of being repeated by every menu and panel.
 export class ResourceKinds
     static fn all() -> ResourceKind[]
         return {

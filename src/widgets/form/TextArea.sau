@@ -1,20 +1,28 @@
 from uikit import *
 from theme import Palette, Metrics
 
--- ============================================================================
--- TextArea
--- ============================================================================
---
--- A multi-line text box in the editor's look — the script editor and the
--- game information page. Wraps uikit's `TextEditor` the way `Field` wraps
--- `TextField`. Give it a bounded height (`.expanded()` in a column).
-
+--- A multi-line text box in the editor's look.
+---
+--- Wraps uikit's `TextEditor` with the editor's colours, font and padding, the
+--- way `Field` wraps `TextField`. It needs a bounded height, for example
+--- `.expanded()` inside a column.
+---
+--- ```saule
+--- TextArea(value: script.code, softWrap: false) do (text: string)
+---     editor.setScript(id, text)
+--- end.expanded()
+--- ```
 export class TextArea extends View
     value: string
     placeholder: string
     softWrap: boolean
     onChanged: (fn(string) -> nil)?
 
+    --- @param value The text to show.
+    --- @param placeholder Shown in grey while the box is empty.
+    --- @param softWrap Wraps long lines at the box edge. Turn it off for code.
+    --- @param key Identity key for keeping element state across rebuilds.
+    --- @param onChanged Called with the full text after every edit. Can be given as a trailing `do … end` block.
     fn init(
         value: string = "",
         placeholder: string = "",

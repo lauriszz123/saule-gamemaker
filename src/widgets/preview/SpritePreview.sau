@@ -4,26 +4,22 @@ from theme import Palette
 from Checkerboard import *
 from ImageRegion import *
 
--- ============================================================================
--- SpritePreview
--- ============================================================================
---
--- Shows one frame of an image sequence, centred and scaled to fit, over a
--- transparency checkerboard. Pixel art is magnified by whole steps with
--- crisp (nearest) sampling, so 16×16 art shows as clean blocks rather than a
--- blur; anything bigger than the space is scaled down to fit.
---
---     SpritePreview(
---         frames: regions,
---         index: 1,
---         playing: false,
---         originX: 8, originY: 8,              -- draws the origin cross
---         onPick: fn(x, y) … end               -- click/drag, in image pixels
---     )
---
--- Playing advances through the frames on the frame clock and only repaints;
--- nothing is rebuilt while it animates.
-
+--- Shows one frame of an image sequence, centred and scaled to fit, over a transparency checkerboard.
+---
+--- Small images are magnified in whole steps (up to `maxZoom`) with nearest
+--- sampling, so pixel art stays crisp. Images bigger than the room are scaled
+--- down to fit. While `playing`, frames advance on the frame clock with only
+--- repaints, no rebuilds.
+---
+--- ```saule
+--- SpritePreview(
+---     frames: regions,
+---     index: 1,
+---     originX: 8,
+---     originY: 8,
+---     onPick: (x: integer, y: integer) => setOrigin(x, y)
+--- )
+--- ```
 export class SpritePreview extends View
     frames: ImageRegion[]
     index: integer
@@ -34,6 +30,15 @@ export class SpritePreview extends View
     maxZoom: float
     onPick: (fn(integer, integer) -> nil)?
 
+    --- @param frames The frames, in order. An empty list shows only the background.
+    --- @param index 1-based frame to show while not playing. Out of range shows the first.
+    --- @param playing Cycles through the frames at `fps`.
+    --- @param fps Animation speed in frames per second.
+    --- @param originX With `originY`, marks this pixel with a red crosshair. `nil` for no marker.
+    --- @param originY With `originX`, marks this pixel with a red crosshair. `nil` for no marker.
+    --- @param maxZoom Largest magnification for small images.
+    --- @param onPick Called with the image pixel under the pointer on press and while dragging, clamped to the image. `nil` makes the preview ignore the pointer.
+    --- @param key Identity key. Keeps the animation clock across rebuilds.
     fn init(
         frames: ImageRegion[],
         index: integer = 1,
@@ -61,7 +66,6 @@ export class SpritePreview extends View
         return constraints.biggest()
     end
 
-    -- It has a tick to run: see `View.ticks`.
     fn ticks() -> boolean
         return true
     end
@@ -73,7 +77,6 @@ export class SpritePreview extends View
         end
     end
 
-    -- Which frame is on screen: the chosen one, or the animation's.
     local fn shown(el: Element) -> ImageRegion?
         local count = #self.frames
 
@@ -95,8 +98,6 @@ export class SpritePreview extends View
         return self.frames[index]
     end
 
-    -- Magnification for a w×h frame in this view: whole steps up to
-    -- `maxZoom` when it fits, fractional when it has to shrink.
     local fn zoomFor(el: Element, w: integer, h: integer) -> float
         local roomW = el.size.width - 16.0
         local roomH = el.size.height - 16.0
@@ -129,7 +130,6 @@ export class SpritePreview extends View
         local left = (Math.floor((w - drawnW) / 2.0) ?? 0) as float
         local top = (Math.floor((h - drawnH) / 2.0) ?? 0) as float
 
-        -- Remembered for hit testing: where the image is, and how big a pixel.
         el.data.scratch.left = left
         el.data.scratch.top = top
         el.data.scratch.zoom = zoom
@@ -170,7 +170,6 @@ export class SpritePreview extends View
         Graphics.pop()
     end
 
-    -- A crosshair through the origin pixel, the way GameMaker marks it.
     local fn paintOrigin(left: float, top: float, zoom: float, drawnW: float, drawnH: float) -> nil
         if self.originX == nil or self.originY == nil then
             return
@@ -191,8 +190,6 @@ export class SpritePreview extends View
         Graphics.circle("line", cx, cy, 3.0)
     end
 
-    -- Press, or drag, on the image to report the pixel under the pointer,
-    -- clamped to the image.
     fn handleEvent(el: Element, event: PointerEvent, x: float, y: float, inside: boolean) -> boolean
         local pick = self.onPick
 

@@ -8,30 +8,6 @@ from SpriteRegions import *
 from EventPanel import *
 from AddEventDialog import *
 
--- ============================================================================
--- ObjectEditor
--- ============================================================================
---
--- Object Properties: the object's settings down the left, its events in the
--- middle, and the selected event on the right.
---
---   ┌──────────────────────┬──────────────────┬───────────────────────────┐
---   │ Name: [player     ]  │ Events:          │ ⏰ Alarm (ShootRate)       │
---   │ Sprite               │ 💡 Create         │ Name: [ShootRate]         │
---   │ ┌──┐ [spr_player ▾]  │ ⏰ Alarm (Shoot…) │ Time: [30] [Steps ▾]      │
---   │ └──┘ [New] [Edit]    │ 🚶 Step           │ ☑ Repeat ☐ Start on create│
---   │ ☑ Visible ☐ Solid    │ ⌨ Key Press (…)  │ Script ──────────────────  │
---   │ ☐ Persistent         │ 🖌 Draw (parent)  │ │ shoot()               │ │
---   │ Depth:  [0]          │                  │ └───────────────────────┘ │
---   │ Parent: [<none>   ▾] │ [ Add Event ]    │ [ Edit Script ]           │
---   │ Mask:   [<same>   ▾] │ [Change] [Delete]│                           │
---   │ [Show Information]   │                  │                           │
---   │ [        OK       ]  │                  │                           │
---   └──────────────────────┴──────────────────┴───────────────────────────┘
---
--- Events the object inherits from its parent are listed too, greyed, so the
--- list shows everything the object will actually do.
-
 export class ObjectEditor extends ResourceEditor
     fn init(editor: Editor, resource: Resource, documentId: integer, key: string? = nil)
         self.super(editor, resource, documentId, key)
@@ -47,7 +23,6 @@ export class ObjectEditor extends ResourceEditor
         local id = self.resource.id
         local object = editor.object(id) ?? ObjectData()
 
-        -- Sprites, with "<no sprite>" first.
         local sprites = project.all(ResourceKind.Sprite)
         local spriteIds: integer[] = {0}
         local spriteItems: DropdownItem[] = {DropdownItem("<no sprite>")}
@@ -60,7 +35,6 @@ export class ObjectEditor extends ResourceEditor
             maskItems[#maskItems + 1] = DropdownItem(sprite.name, Glyphs.sprite, accent)
         end
 
-        -- Other objects, greyed when choosing one would make a loop.
         local parentIds: integer[] = {0}
         local parentItems: DropdownItem[] = {DropdownItem("<no parent>")}
         local objectAccent = ResourceStyle.accent(ResourceKind.Object)
@@ -312,9 +286,6 @@ export class ObjectEditor extends ResourceEditor
         end
     end
 
-    -- --- Pieces ------------------------------------------------------------------
-
-    -- The first subimage of the object's sprite, or a placeholder.
     local fn thumbnail(spriteId: integer) -> View
         local sprite = self.editor.sprite(spriteId)
         local frame: SpriteFrame? = nil
@@ -346,7 +317,6 @@ export class ObjectEditor extends ResourceEditor
     end
 end
 
--- Where `id` is in `ids`, or 0.
 fn indexOf(ids: integer[], id: integer) -> integer
     for i = 1, #ids do
         if ids[i] == id then
@@ -356,13 +326,6 @@ fn indexOf(ids: integer[], id: integer) -> integer
 
     return 0
 end
-
--- ============================================================================
--- EventEntry
--- ============================================================================
---
--- One row of the event list: an event, and the object it is defined on —
--- this one, or a parent it is inherited from.
 
 export class EventEntry
     event: ObjectEvent
@@ -386,12 +349,10 @@ export class EventEntry
         return self.ownerId != self.objectId
     end
 
-    -- What the selection remembers an own event by.
     static fn ownKey(eventId: integer) -> string
         return "own:" .. eventId
     end
 
-    -- The object's own events and the ones it inherits, in one sorted list.
     static fn listFor(project: GameProject, id: integer, object: ObjectData) -> EventEntry[]
         local list: EventEntry[] = {}
 

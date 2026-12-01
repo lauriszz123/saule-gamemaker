@@ -1,19 +1,19 @@
 from uikit import Color
 
--- ============================================================================
--- Argb
--- ============================================================================
---
--- Pixel colours travel as one packed integer, `0xAARRGGBB` — the form the
--- image pixel calls take. These turn them into something drawable and
--- readable.
-
+--- Helpers for colours packed as one integer, `0xAARRGGBB`, the form image pixel calls use.
 export class Argb
+    --- The alpha channel of a packed colour.
+    ---
+    --- @param argb A colour as `0xAARRGGBB`.
+    --- @return Alpha from `0` (transparent) to `255` (opaque).
     static fn alpha(argb: integer) -> integer
         return (argb >> 24) & 0xFF
     end
 
-    -- As a uikit colour, alpha included.
+    --- Converts a packed colour to a uikit `Color`, alpha included.
+    ---
+    --- @param argb A colour as `0xAARRGGBB`.
+    --- @return The same colour with channels from `0.0` to `1.0`.
     static fn color(argb: integer) -> Color
         return Color(
             (((argb >> 16) & 0xFF) as float) / 255.0,
@@ -23,7 +23,10 @@ export class Argb
         )
     end
 
-    -- "#RRGGBB", or "#AARRGGBB" when it isn't fully opaque.
+    --- Formats a packed colour as hex text.
+    ---
+    --- @param argb A colour as `0xAARRGGBB`.
+    --- @return `"#RRGGBB"` when fully opaque, otherwise `"#AARRGGBB"`.
     static fn hex(argb: integer) -> string
         if Argb.alpha(argb) == 0xFF then
             return String.format("#%06X", argb & 0xFFFFFF)
@@ -32,8 +35,11 @@ export class Argb
         return String.format("#%08X", argb & 0xFFFFFFFF)
     end
 
-    -- Read back what `hex` writes. Six digits are opaque; eight carry their
-    -- own alpha.
+    --- Turns parsed hex digits back into a packed colour, the reverse of `hex`.
+    ---
+    --- @param digits The number the hex digits spell, without the `#`.
+    --- @param count How many hex digits were typed. Six or fewer are treated as `RRGGBB` and made opaque. More are `AARRGGBB`.
+    --- @return The colour as `0xAARRGGBB`.
     static fn parse(digits: integer, count: integer) -> integer
         if count <= 6 then
             return 0xFF000000 | (digits & 0xFFFFFF)

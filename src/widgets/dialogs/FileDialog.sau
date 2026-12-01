@@ -6,22 +6,26 @@ from widgets.preview import *
 from FileEntry import *
 from DialogFrame import *
 
--- ============================================================================
--- openFileDialog
--- ============================================================================
---
--- Ask the user for a file. Opens a modal "Open" dialog over everything and
--- calls `onOpen` with the absolute path they picked; cancelling calls
--- nothing.
---
---     openFileDialog(context, title: "Load Sprite", folder: start, extensions: {".png"}) do (path: string)
---         editor.loadSprite(id, path)
---     end
---
--- Shine has no native file picker, so this is one built from the kit: a
--- folder listing, a preview of the selected image, and a name box that also
--- takes a typed path.
-
+--- Asks the user for a file in a modal "Open" dialog.
+---
+--- Shine has no native file picker, so this one is built from widgets: a folder
+--- listing, a preview of the selected PNG, and a name box that also accepts a
+--- typed absolute path. Double-click or Enter opens a file or enters a folder.
+--- Escape or Cancel closes the dialog without calling `onOpen`. Cached images
+--- are cleared first, so files changed on disk show up to date.
+---
+--- ```saule
+--- openFileDialog(context, title: "Load Sprite", folder: start, extensions: {".png"}) do (path: string)
+---     editor.loadSprite(id, path)
+--- end
+--- ```
+---
+--- @param context Any build context in the window. Used to reach the overlay.
+--- @param title Text on the dialog's title bar.
+--- @param folder Folder to start in. Falls back to the home folder if it isn't one.
+--- @param extensions File endings to list, such as `{".png"}`, matched ignoring case. Empty lists every file.
+--- @param onOpen Called with the absolute path of the chosen file, after the dialog has closed. Can be given as a trailing `do … end` block.
+--- @return A handle that can close the dialog early, or `nil` if the context has no window yet.
 export fn openFileDialog(
     context: BuildContext,
     title: string = "Open",
@@ -35,8 +39,6 @@ export fn openFileDialog(
         return nil
     end
 
-    -- Forget cached pictures, so a file changed on disk since it was last
-    -- shown is read again.
     Images.clear()
 
     local overlay = owner!.overlay()
@@ -76,10 +78,11 @@ export fn openFileDialog(
     return handle
 end
 
--- ============================================================================
--- FileDialog
--- ============================================================================
-
+--- The content of the file dialog: "Look in" bar, listing, preview, and name box with Open and Cancel.
+---
+--- `openFileDialog` shows it in a modal overlay. Use this view directly only to
+--- host it somewhere else. The current folder and typed name are kept in element
+--- state.
 export class FileDialog extends View
     title: string
     folder: string
@@ -87,6 +90,12 @@ export class FileDialog extends View
     onOpen: fn(string) -> nil
     onCancel: fn() -> nil
 
+    --- @param title Text on the title bar.
+    --- @param folder Folder to start in.
+    --- @param extensions File endings to list. Empty lists every file.
+    --- @param onOpen Called with the absolute path of the chosen file.
+    --- @param onCancel Called on Cancel, the close button, or Escape.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         title: string,
         folder: string,
@@ -117,8 +126,6 @@ export class FileDialog extends View
             name.set("")
         end
 
-        -- Open what the name box says: a folder is entered, a file is the
-        -- answer. A typed absolute path works too.
         local confirm = fn()
             local typed = String.trim(name.text())
 
@@ -230,7 +237,6 @@ export class FileDialog extends View
         end)
     end
 
-    -- Read a folder once per visit, not on every rebuild.
     local fn listing(scratch: table, folder: string) -> FileEntry[]
         if scratch.listedFolder != folder then
             scratch.listedFolder = folder
@@ -241,13 +247,18 @@ export class FileDialog extends View
     end
 end
 
--- One line of the listing: folder or file glyph, then the name.
+--- One line of the file dialog's listing: a folder or file glyph, then the name.
 export class FileRow extends View
     entry: FileEntry
     selected: boolean
     onSelect: fn() -> nil
     onOpen: fn() -> nil
 
+    --- @param entry The file or folder to show.
+    --- @param selected Draws the row highlighted.
+    --- @param onSelect Called when the row is pressed.
+    --- @param onOpen Called when the row is double-clicked.
+    --- @param key Identity key. Use the entry's name.
     fn init(
         entry: FileEntry,
         selected: boolean,
@@ -299,10 +310,12 @@ export class FileRow extends View
     end
 end
 
--- The preview column: the selected picture, and its size.
+--- The file dialog's preview column: the image at `path`, if it is a readable PNG, and its size in pixels.
 export class ImagePeek extends View
     path: string
 
+    --- @param path Absolute path of the file to preview. Anything that isn't a readable PNG shows "No preview".
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(path: string, key: string? = nil)
         self.super(key)
 
@@ -315,7 +328,6 @@ export class ImagePeek extends View
         local caption = ""
 
         if isImage then
-            -- `Images.size` is zero for a file that won't decode.
             local size = Images.size(self.path)
             local width = size.width as integer
             local height = size.height as integer

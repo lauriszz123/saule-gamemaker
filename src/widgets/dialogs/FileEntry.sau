@@ -1,22 +1,23 @@
--- ============================================================================
--- FileEntry and Paths
--- ============================================================================
---
--- What a file dialog lists, and the path arithmetic it needs. Kept apart from
--- the dialog's view so the listing rules — folders first, hidden files left
--- out, only the wanted extensions — are in one readable place.
-
+--- One item in a folder listing.
 export class FileEntry
     name: string
     isFolder: boolean
 
+    --- @param name The file or folder name, without its path.
+    --- @param isFolder `true` for a folder.
     fn init(name: string, isFolder: boolean)
         self.name = name
         self.isFolder = isFolder
     end
 end
 
+--- Path helpers for the file dialog. Paths use `/` separators.
 export class Paths
+    --- Joins a folder and a name with a single `/`.
+    ---
+    --- @param folder The folder path, with or without a trailing `/`.
+    --- @param name The name to append.
+    --- @return The combined path.
     static fn join(folder: string, name: string) -> string
         if String.ends(folder, "/") then
             return folder .. name
@@ -25,7 +26,10 @@ export class Paths
         return folder .. "/" .. name
     end
 
-    -- The folder above, or the path itself at the root.
+    --- The folder that contains `path`.
+    ---
+    --- @param path An absolute path.
+    --- @return The parent folder, `"/"` for a top-level entry, or `path` itself when it has no parent.
     static fn parent(path: string) -> string
         local found = String.match(path, "^(.*)/[^/]+/?$")
 
@@ -40,6 +44,10 @@ export class Paths
         return found![1]
     end
 
+    --- Whether `path` exists and is a folder.
+    ---
+    --- @param path The path to check.
+    --- @return `false` for files and for paths that don't exist.
     static fn isFolder(path: string) -> boolean
         local info = Os.fsInfo(path)
 
@@ -47,17 +55,17 @@ export class Paths
             return false
         end
 
-        -- `match`, not `==`: in Saule 26.30 `Os.fsInfo` built a fresh
-        -- variant each call, so `kind == FsKind.Dir` was always false.
-        -- Fixed after 26.30; `match` works on both.
         return match info!.kind
             case FsKind.Dir then true
             case _ then false
         end
     end
 
-    -- A path cut down to its last `limit` characters, for showing in a box
-    -- too narrow for all of it: the end of a path is the part that matters.
+    --- Cuts a long path down to its last characters, for a box too narrow to show it all.
+    ---
+    --- @param path The path to shorten.
+    --- @param limit Most characters to keep, including the leading `…`.
+    --- @return `path` unchanged if it fits, otherwise `…` followed by its end.
     static fn shorten(path: string, limit: integer = 64) -> string
         local length = String.len(path)
 
@@ -68,12 +76,18 @@ export class Paths
         return "…" .. String.sub(path, length - limit + 2)
     end
 
+    --- The user's home folder.
+    ---
+    --- @return `$HOME`, or `"/"` when it isn't set.
     static fn home() -> string
         return Os.getenv("HOME") ?? "/"
     end
 
-    -- Does `name` end in one of `extensions` (".png")? An empty list allows
-    -- everything.
+    --- Whether a file name ends in one of the given extensions, ignoring case.
+    ---
+    --- @param name The file name.
+    --- @param extensions Endings such as `".png"`. An empty list matches everything.
+    --- @return `true` if the name matches.
     static fn matches(name: string, extensions: string[]) -> boolean
         if #extensions == 0 then
             return true
@@ -90,13 +104,17 @@ export class Paths
         return false
     end
 
-    -- A folder's contents: subfolders first, then the matching files, each
-    -- sorted by name ignoring case. Hidden entries are left out, and an
-    -- unreadable folder is simply empty.
+    --- Lists a folder for the file dialog.
+    ---
+    --- Subfolders come first, then the matching files, each sorted by name ignoring
+    --- case. Hidden entries (names starting with `.`) are left out.
+    ---
+    --- @param folder The folder to read.
+    --- @param extensions Endings of the files to include. Empty includes every file.
+    --- @return The entries, or an empty list when `folder` isn't a readable folder.
     static fn list(folder: string, extensions: string[]) -> FileEntry[]
         local entries: FileEntry[] = {}
 
-        -- `Os.list` ends the program on a path it can't read, so check first.
         if not Paths.isFolder(folder) then
             return entries
         end

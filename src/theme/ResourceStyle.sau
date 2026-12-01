@@ -2,14 +2,6 @@ from uikit import Color
 from model import ResourceKind
 from Glyphs import *
 
--- ============================================================================
--- ResourceStyle
--- ============================================================================
---
--- How each kind of resource looks: its glyph and its accent colour. The
--- model knows what a sprite *is*; this is the only place that knows what one
--- looks like, so the tree, the tool strip and the editor windows all agree.
-
 export class ResourceStyle
     static fn glyph(kind: ResourceKind) -> integer
         return match kind

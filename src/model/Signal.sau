@@ -1,18 +1,3 @@
--- ============================================================================
--- Signal
--- ============================================================================
---
--- The smallest possible observer: things that change (a project, the open
--- windows) own a `Signal`, and things that need to react to the change
--- (the views) connect to it.
---
---     local id = project.changed.connect(() => redraw())
---     project.changed.emit()
---     project.changed.disconnect(id)
---
--- The model never knows who is listening, which is what keeps `core` and
--- `editor` free of any UI code.
-
 class Listener
     id: integer
     callback: fn() -> nil
@@ -32,7 +17,6 @@ export class Signal
         self.nextId = 1
     end
 
-    -- Start listening. Keep the returned id to stop again.
     fn connect(callback: fn() -> nil) -> integer
         local id = self.nextId
         self.nextId += 1
@@ -50,8 +34,6 @@ export class Signal
         end
     end
 
-    -- Tell every listener something changed. Iterates a copy, so a listener
-    -- that disconnects itself mid-emit doesn't skip its neighbour.
     fn emit() -> nil
         local snapshot: Listener[] = {}
 

@@ -1,31 +1,38 @@
 from uikit import Color
 
--- ============================================================================
--- TreeNode
--- ============================================================================
---
--- One item in a `TreeView`: what it says, which glyph it shows, and what is
--- under it. Nodes are plain data, rebuilt from the model whenever it changes;
--- the `id` is what ties a node to the thing it stands for and keeps
--- selection and expansion stable across rebuilds.
-
+--- One item in a `TreeView`: its label, its glyph, and the nodes under it.
+---
+--- Nodes are plain data, rebuilt from the model whenever it changes. The `id`
+--- ties a node to what it stands for, and keeps selection and expansion stable
+--- across rebuilds.
+---
+--- ```saule
+--- local root = TreeNode("sprites", "Sprites", glyph: Glyphs.folder, isFolder: true)
+--- root.add(TreeNode("sprite:3", "spr_player", glyph: Glyphs.sprite, tag: 3))
+--- ```
 export class TreeNode
     id: string
     label: string
     glyph: integer
     glyphColor: Color?
 
-    -- A folder always gets an expander, even while empty, and swaps to
-    -- `openGlyph` while expanded.
+    --- A folder always shows an expander, even while empty.
     isFolder: boolean
+    --- Glyph shown in place of `glyph` while the node is expanded.
     openGlyph: integer?
 
-    -- Free for the owner's use — the resource tree keeps a resource id here,
-    -- so a selected node leads straight back to its resource.
+    --- Free for the owner's use, for example the id of the resource the node stands for.
     tag: integer
 
     children: TreeNode[]
 
+    --- @param id Stable, unique identity. Selection and expansion are keyed by it.
+    --- @param label The text shown.
+    --- @param glyph Material Icons codepoint shown before the label.
+    --- @param glyphColor Tint for the glyph. Defaults to the muted text colour.
+    --- @param isFolder Always show an expander, even with no children.
+    --- @param openGlyph Glyph to show while expanded, such as an open folder.
+    --- @param tag Free for the owner's use.
     fn init(
         id: string,
         label: string,
@@ -45,13 +52,19 @@ export class TreeNode
         self.children = {}
     end
 
-    -- Append a child and return it, so a tree can be built in one pass.
+    --- Appends a child node.
+    ---
+    --- @param child The node to add under this one.
+    --- @return `child`, so nested trees can be built in one pass.
     fn add(child: TreeNode) -> TreeNode
         self.children[#self.children + 1] = child
 
         return child
     end
 
+    --- Whether the node shows an expander.
+    ---
+    --- @return `true` for a folder or any node with children.
     fn canExpand() -> boolean
         return self.isFolder or #self.children > 0
     end

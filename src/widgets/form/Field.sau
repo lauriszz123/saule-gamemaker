@@ -1,24 +1,27 @@
 from uikit import *
 from theme import Palette, Metrics
 
--- ============================================================================
--- Field
--- ============================================================================
---
--- A single-line text box in the editor's look. A thin wrapper over uikit's
--- `TextField`, which defaults to the kit's dark palette — every argument that
--- decides a colour is filled in from `Palette` here, once.
---
---     Field(value: resource.name) do (text: string)
---         editor.renameResource(resource.id, text)
---     end
-
+--- A single-line text box in the editor's look.
+---
+--- Wraps uikit's `TextField` with the editor's colours, font and padding filled
+--- in.
+---
+--- ```saule
+--- Field(value: resource.name) do (text: string)
+---     editor.renameResource(resource.id, text)
+--- end
+--- ```
 export class Field extends View
     value: string?
     placeholder: string
     width: float?
     onChanged: (fn(string) -> nil)?
 
+    --- @param value The text to show. When the owner rebuilds with different text, the field takes it. `nil` lets the field keep its own text.
+    --- @param placeholder Shown in grey while the field is empty.
+    --- @param width Fixed width in logical pixels. `nil` fills the room it is given.
+    --- @param key Identity key for keeping element state across rebuilds.
+    --- @param onChanged Called with the full text after every edit. Can be given as a trailing `do … end` block.
     fn init(
         value: string? = nil,
         placeholder: string = "",

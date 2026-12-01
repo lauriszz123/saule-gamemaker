@@ -1,30 +1,15 @@
 from model import Signal
 from Document import *
 
--- ============================================================================
--- Workspace
--- ============================================================================
---
--- The open documents, in stacking order: the last one is in front. Moving,
--- resizing, maximising and closing all happen here, and every one of them
--- emits `changed`, so the window area only ever redraws from this list.
-
 export class Workspace
     documents: Document[]
 
-    -- Something about *which* windows there are changed: one opened, closed,
-    -- came to the front, was maximised. Menus and title bars care.
     changed: Signal
 
-    -- Only a window's position or size changed. Fired on every step of a
-    -- drag, so it is kept apart from `changed`: nothing but the window area
-    -- needs to hear it, and that only has to lay out again, not rebuild.
     moved: Signal
 
     local nextId: integer
 
-    -- Where the next new window goes. Each one opens a step down and to the
-    -- right of the last, wrapping round so they never walk off screen.
     local cascadeSlot: integer
 
     static local cascadeStep: float = 26.0
@@ -40,7 +25,6 @@ export class Workspace
         self.cascadeSlot = 0
     end
 
-    -- Open a document, or bring it forward if it is already open.
     fn open(kind: DocumentKind, resourceId: integer, width: float, height: float, part: integer = 0) -> Document
         for document in self.documents do
             if document.shows(kind, resourceId, part) then
@@ -81,7 +65,6 @@ export class Workspace
         return nil
     end
 
-    -- The document in front, ignoring minimised ones.
     fn active() -> Document?
         for i = #self.documents, 1, -1 do
             if not self.documents[i].minimized then
@@ -92,7 +75,6 @@ export class Workspace
         return nil
     end
 
-    -- Bring a document to the front, restoring it if it was minimised.
     fn focus(id: integer) -> nil
         local index = self.indexOf(id)
 
@@ -121,17 +103,12 @@ export class Workspace
             return
         end
 
-        -- Keep the title bar reachable: never above the top edge, and never
-        -- so far left that nothing of it is left to grab.
         document!.x = Math.max(document!.x + dx, 60.0 - document!.width)
         document!.y = Math.max(document!.y + dy, 0.0)
 
         self.moved.emit()
     end
 
-    -- Put a window at `x, y` with this size, without telling anyone: the
-    -- window area does this while it lays out, when a window no longer fit
-    -- after the area shrank. It has already placed the window there.
     fn place(id: integer, x: float, y: float, width: float, height: float) -> nil
         local document = self.find(id)
 
@@ -197,7 +174,6 @@ export class Workspace
         self.changed.emit()
     end
 
-    -- Close every window editing a resource — used when it is deleted.
     fn closeResource(resourceId: integer) -> nil
         for i = #self.documents, 1, -1 do
             if self.documents[i].resourceId == resourceId then
@@ -208,8 +184,6 @@ export class Workspace
         self.changed.emit()
     end
 
-    -- Close the window showing one part of a resource, if one is open — an
-    -- image editor whose frame was deleted.
     fn closePart(resourceId: integer, part: integer) -> nil
         for i = #self.documents, 1, -1 do
             if self.documents[i].resourceId == resourceId and self.documents[i].part == part then
@@ -225,7 +199,6 @@ export class Workspace
         self.changed.emit()
     end
 
-    -- Restore every window and stack them diagonally from the top-left.
     fn cascade() -> nil
         local slot = 0
 
@@ -247,7 +220,6 @@ export class Workspace
         return #self.documents
     end
 
-    -- Position in the stacking order, or 0 when it isn't open.
     local fn indexOf(id: integer) -> integer
         for i = 1, #self.documents do
             if self.documents[i].id == id then

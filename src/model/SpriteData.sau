@@ -1,23 +1,12 @@
 from SpriteFrame import *
 
--- ============================================================================
--- SpriteData
--- ============================================================================
---
--- What a sprite holds: its subimages, its origin, and how it collides.
---
--- The origin is the pixel that sits on an instance's (x, y) — where the
--- sprite is "held". The default, (0, 0), is the top-left corner.
-
 export class SpriteData
     frames: SpriteFrame[]
     originX: integer
     originY: integer
 
-    -- Collide on the actual pixels rather than the bounding box.
     preciseCollision: boolean
 
-    -- One collision mask per subimage instead of one for the whole sprite.
     separateMasks: boolean
 
     local nextFrameId: integer
@@ -35,8 +24,6 @@ export class SpriteData
         return #self.frames
     end
 
-    -- A sprite's size is its first frame's; every subimage is meant to
-    -- match it.
     fn width() -> integer
         if #self.frames == 0 then
             return 0
@@ -66,8 +53,6 @@ export class SpriteData
         self.originY = self.height() / 2
     end
 
-    -- --- Editing the frame list ------------------------------------------------
-
     fn append(frames: SpriteFrame[]) -> nil
         for frame in frames do
             self.adopt(frame)
@@ -75,7 +60,6 @@ export class SpriteData
         end
     end
 
-    -- The frame with this id, and where it is, or nil and 0.
     fn find(id: integer) -> (SpriteFrame?, integer)
         for i = 1, #self.frames do
             if self.frames[i].id == id then
@@ -102,7 +86,6 @@ export class SpriteData
         end
     end
 
-    -- Put a copy of a frame straight after it.
     fn duplicate(index: integer) -> nil
         local frame = self.frame(index)
 
@@ -113,8 +96,6 @@ export class SpriteData
         end
     end
 
-    -- Swap a frame with its neighbour; `delta` is -1 (left) or +1 (right).
-    -- Returns where the frame ended up.
     fn move(index: integer, delta: integer) -> integer
         local target = index + delta
 

@@ -2,16 +2,16 @@ from uikit import *
 from theme import Palette, Metrics
 from widgets.common import *
 
--- ============================================================================
--- PushButton
--- ============================================================================
---
--- A plain desktop button: a label, optionally a glyph before it, a light
--- face that tints on hover and darkens while held. With no action it is
--- drawn greyed out.
---
---     PushButton(label: "Load Sprite", glyph: Glyphs.openGame) do … end
-
+--- A plain desktop button with a label and an optional glyph before it.
+---
+--- The face tints on hover and darkens while held. With no action it is greyed
+--- out and ignores clicks.
+---
+--- ```saule
+--- PushButton(label: "Load Sprite", glyph: Glyphs.openGame) do
+---     loadSprite()
+--- end
+--- ```
 export class PushButton extends View
     label: string
     glyph: integer?
@@ -19,6 +19,12 @@ export class PushButton extends View
     width: float?
     action: (fn() -> nil)?
 
+    --- @param label The button's text.
+    --- @param glyph Material Icons codepoint shown before the label.
+    --- @param glyphColor Tint for the glyph. Defaults to the text colour.
+    --- @param width Fixed width in logical pixels. `nil` sizes the button to its content.
+    --- @param key Identity key for keeping element state across rebuilds.
+    --- @param action Run on click. `nil` greys the button out. Can be given as a trailing `do … end` block.
     fn init(
         label: string = "",
         glyph: integer? = nil,

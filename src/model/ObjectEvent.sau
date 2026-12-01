@@ -1,20 +1,6 @@
 from EventKind import *
 from EventCatalog import *
 
--- ============================================================================
--- ObjectEvent
--- ============================================================================
---
--- One event of an object, and the Saule code that runs when it happens.
---
--- Which event it is is the kind plus its detail (see `EventKind`), and for a
--- collision the object it collides with. An object can't have the same
--- event twice; `isSlot` is how that's checked.
---
--- Alarms carry settings of their own — how long they run, whether they
--- repeat, whether they start by themselves. When and how alarms fire is up
--- to the game's scripts; these are the defaults those scripts start from.
-
 export enum TimeUnit
     Steps = "steps",
     Seconds = "seconds"
@@ -28,14 +14,11 @@ export enum TimeUnit
 end
 
 export class AlarmSettings
-    -- How long the alarm runs before it fires, in `unit`s.
     time: float
     unit: TimeUnit
 
-    -- Start again by itself after firing — a fire rate, a spawn timer.
     repeats: boolean
 
-    -- Start running as soon as the instance is created.
     startOnCreate: boolean
 
     fn init(
@@ -54,7 +37,6 @@ export class AlarmSettings
         return AlarmSettings(self.time, self.unit, self.repeats, self.startOnCreate)
     end
 
-    -- "30 steps, repeats, starts on create"
     fn summary() -> string
         local text = AlarmSettings.number(self.time) .. " " .. String.lower(self.unit.title())
 
@@ -69,7 +51,6 @@ export class AlarmSettings
         return text
     end
 
-    -- A time without a pointless ".0": 30, 0.5.
     static fn number(value: float) -> string
         local whole = Math.floor(value) ?? 0
 
@@ -82,19 +63,15 @@ export class AlarmSettings
 end
 
 export class ObjectEvent
-    -- Unique within its object and never reused, so an open script window
-    -- can keep hold of its event while others come and go.
     id: integer
 
     kind: EventKind
     detail: string
 
-    -- The other object, for a collision; 0 otherwise.
     target: integer
 
     code: string
 
-    -- Set only on alarms.
     alarm: AlarmSettings?
 
     fn init(kind: EventKind, detail: string = "", target: integer = 0, code: string = "")
@@ -109,8 +86,6 @@ export class ObjectEvent
         end
     end
 
-    -- Is this the event (kind, detail, target)? Names are matched without
-    -- regard to case, so Alarm (shoot) and Alarm (Shoot) can't both exist.
     fn isSlot(kind: EventKind, detail: string, target: integer) -> boolean
         if self.kind != kind or self.target != target then
             return false
@@ -119,8 +94,6 @@ export class ObjectEvent
         return String.lower(self.detail) == String.lower(detail)
     end
 
-    -- Does this event come before `other` in an object's list? By kind,
-    -- then by position in the kind's catalogue, then by name.
     fn before(other: ObjectEvent) -> boolean
         local a = self.kind.rank()
         local b = other.kind.rank()
@@ -150,8 +123,6 @@ export class ObjectEvent
         return self.id < other.id
     end
 
-    -- An independent copy with no id yet: what overriding an inherited
-    -- event starts from.
     fn copy() -> ObjectEvent
         local event = ObjectEvent(self.kind, self.detail, self.target, self.code)
         local alarm = self.alarm

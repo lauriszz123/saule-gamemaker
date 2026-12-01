@@ -1,20 +1,23 @@
 from uikit import *
 from widgets.common import *
 
--- ============================================================================
--- FormRow
--- ============================================================================
---
--- "Label:  [control]" on one line, with the labels of a form lined up by a
--- shared `labelWidth`.
---
---     FormRow(label: "Name:", child: Field(value: name))
-
+--- A label and a control on one line, as in `Name: [______]`.
+---
+--- Give every row of a form the same `labelWidth` to line the controls up. The
+--- control fills the rest of the row.
+---
+--- ```saule
+--- FormRow(label: "Name:", child: Field(value: name))
+--- ```
 export class FormRow extends View
     label: string
     labelWidth: float
     child: View?
 
+    --- @param label Text on the left, usually ending in a colon.
+    --- @param labelWidth Width of the label column in logical pixels.
+    --- @param child The control. It expands to fill the rest of the row.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(label: string = "", labelWidth: float = 64.0, child: View? = nil, key: string? = nil)
         self.super(key)
 

@@ -5,37 +5,13 @@ from theme import *
 from widgets import *
 from util import Parse
 
--- ============================================================================
--- EventPanel
--- ============================================================================
---
--- The right-hand side of the object editor: the selected event, its
--- settings, and a look at its script.
---
---   ⏰ Alarm (ShootRate)
---   A named timer. Scripts start it; when it runs out, this runs.
---   Name:  [ShootRate      ]
---   Time:  [30    ] [Steps ▾]
---   ☑ Repeat   ☐ Start on create
---   Script                                       3 lines
---   ┌────────────────────────────────────────────────────┐
---   │ shoot()                                            │
---   └────────────────────────────────────────────────────┘
---   [ Edit Script ]
---
--- Every event has a script; only some have settings. An event inherited
--- from a parent shows the parent's script and offers to override it.
-
 export class EventPanel extends View
     editor: Editor
     objectId: integer
     event: ObjectEvent
 
-    -- The object the event is defined on: `objectId` for its own events, a
-    -- parent's id for an inherited one.
     ownerId: integer
 
-    -- Selects another row of the event list, by its key.
     onSelect: fn(string) -> nil
 
     fn init(
@@ -91,8 +67,6 @@ export class EventPanel extends View
         return VStack(alignment: StackAlignment.Fill, spacing: 8.0, children: column)
     end
 
-    -- --- Settings ----------------------------------------------------------------
-
     local fn settings(context: BuildContext) -> View[]
         local event = self.event
         local kind = event.kind
@@ -116,9 +90,6 @@ export class EventPanel extends View
         return rows
     end
 
-    -- The name of an alarm or user event. A name that can't be used — taken,
-    -- empty, with a space in it — is kept in the box but not applied, and
-    -- the reason shows underneath.
     local fn nameRow(context: BuildContext) -> View
         local editor = self.editor
         local id = self.objectId
@@ -202,8 +173,6 @@ export class EventPanel extends View
         }
     end
 
-    -- Which object a collision is with. Objects that already have a
-    -- collision event with this one are greyed out.
     local fn collisionRow() -> View
         local editor = self.editor
         local project = editor.project
@@ -240,7 +209,6 @@ export class EventPanel extends View
         )
     end
 
-    -- For an inherited event: where it comes from, and a way to take it over.
     local fn inheritedNote() -> View
         local editor = self.editor
         local owner = editor.project.nameOf(self.ownerId)
@@ -267,8 +235,6 @@ export class EventPanel extends View
             end.padding(8.0)
         )
     end
-
-    -- --- Script --------------------------------------------------------------------
 
     local fn script(inherited: boolean) -> View[]
         local editor = self.editor

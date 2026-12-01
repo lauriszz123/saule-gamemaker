@@ -3,12 +3,6 @@ from editor import *
 from theme import *
 from widgets import *
 
--- ============================================================================
--- GameInfoEditor
--- ============================================================================
---
--- Game Information: the text a player sees when they ask about the game.
-
 export class GameInfoEditor extends View
     editor: Editor
     documentId: integer

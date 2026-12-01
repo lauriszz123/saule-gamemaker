@@ -1,13 +1,13 @@
 from shine import Graphics
 from uikit import *
 
--- ============================================================================
--- GridCanvas
--- ============================================================================
---
--- A flat colour with a snap grid over it — the empty room in the room
--- editor. `cell` is the grid spacing; every `major`-th line is drawn darker.
-
+--- A flat colour with a grid drawn over it, filling the room it is given.
+---
+--- Every `major`-th line is drawn darker. The grid starts at the top-left corner.
+---
+--- ```saule
+--- GridCanvas(cell: 32.0, major: 4)
+--- ```
 export class GridCanvas extends View
     cell: float
     major: integer
@@ -15,6 +15,12 @@ export class GridCanvas extends View
     line: Color
     majorLine: Color
 
+    --- @param cell Grid spacing in logical pixels.
+    --- @param major Draw every this-many lines darker, starting with the first.
+    --- @param fill Background colour. Defaults to mid grey.
+    --- @param line Colour of the ordinary grid lines. Defaults to faint black.
+    --- @param majorLine Colour of every `major`-th line. Defaults to a darker black.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         cell: float = 16.0,
         major: integer = 4,

@@ -3,19 +3,7 @@ from Shortcut import *
 from Command import *
 from Editor import *
 
--- ============================================================================
--- Commands
--- ============================================================================
---
--- Every command the editor offers, built once for an `Editor`. The menus,
--- the tool strip and the keyboard all take their commands from here.
---
--- Commands without an action are the parts not built yet. They are listed
--- anyway so the menus already have their final shape, and they light up as
--- each one is implemented.
-
 export class Commands
-    -- File
     newGame: Command
     openGame: Command
     saveGame: Command
@@ -27,7 +15,6 @@ export class Commands
     preferences: Command
     exit: Command
 
-    -- Edit
     createGroup: Command
     rename: Command
     properties: Command
@@ -36,14 +23,12 @@ export class Commands
     expandAll: Command
     collapseAll: Command
 
-    -- Resources: one "Create …" per kind, plus the game-wide ones.
     gameInformation: Command
     gameSettings: Command
     extensionPackages: Command
     defineConstants: Command
     includedFiles: Command
 
-    -- Scripts
     importScripts: Command
     exportScripts: Command
     builtinVariables: Command
@@ -51,15 +36,12 @@ export class Commands
     searchInScripts: Command
     checkScripts: Command
 
-    -- Run
     runNormally: Command
     runDebug: Command
 
-    -- Window
     cascade: Command
     closeAll: Command
 
-    -- Help
     contents: Command
     about: Command
 
@@ -143,13 +125,10 @@ export class Commands
         self.about = Command("About...")
     end
 
-    -- "Create Sprite", "Create Room", …
     fn create(kind: ResourceKind) -> Command
         return self.creators[kind.value]!
     end
 
-    -- Ctrl+Shift+ the kind's initial: S for sprite, O for object, and so on.
-    -- Sound and Script share an S, so sound takes U; time line takes T.
     static fn createShortcut(kind: ResourceKind) -> Shortcut
         local key = match kind
             case ResourceKind.Sprite then "s"
@@ -166,7 +145,6 @@ export class Commands
         return Shortcut(key, ctrl: true, shift: true)
     end
 
-    -- Every command, for matching key presses.
     fn all() -> Command[]
         local list: Command[] = {
             self.newGame,
@@ -212,9 +190,6 @@ export class Commands
         return list
     end
 
-    -- Run the command bound to this key press, if there is one. Returns
-    -- whether a shortcut matched, enabled or not, so the key is consumed
-    -- either way.
     fn dispatch(key: string, ctrl: boolean, shift: boolean, alt: boolean) -> boolean
         for command in self.all() do
             local shortcut = command.shortcut

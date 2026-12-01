@@ -1,15 +1,20 @@
 from MenuEntry import *
 
--- ============================================================================
--- Menu
--- ============================================================================
---
--- A titled list of entries: one drop-down of the menu bar ("File", "Edit", …).
-
+--- A titled list of entries: one drop-down of a `MenuBar`, such as "File" or "Edit".
+---
+--- ```saule
+--- Menu("File", {
+---     MenuEntry("New", shortcut: "Ctrl+N", action: newProject),
+---     MenuEntry.separator(),
+---     MenuEntry("Exit", action: quit),
+--- })
+--- ```
 export class Menu
     title: string
     entries: MenuEntry[]
 
+    --- @param title The text shown on the menu bar.
+    --- @param entries The rows of the drop-down, top to bottom.
     fn init(title: string, entries: MenuEntry[])
         self.title = title
         self.entries = entries

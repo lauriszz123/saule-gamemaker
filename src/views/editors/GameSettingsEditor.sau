@@ -3,13 +3,6 @@ from editor import *
 from theme import *
 from widgets import *
 
--- ============================================================================
--- GameSettingsEditor
--- ============================================================================
---
--- Global Game Settings: one tab per group of settings. The tabs are laid out;
--- what goes in each is still to come.
-
 export class GameSettingsEditor extends View
     editor: Editor
     documentId: integer

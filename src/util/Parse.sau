@@ -1,14 +1,4 @@
--- ============================================================================
--- Parse
--- ============================================================================
---
--- Reading numbers out of text. Saule's standard library can turn a number
--- into a string (`tostring`) but has nothing for the other direction, and
--- every numeric field in the editor needs it.
-
 export class Parse
-    -- A whole number, optionally signed, with nothing else around it but
-    -- spaces. Anything else — "", "-", "12px" — is nil.
     static fn integer(text: string) -> integer?
         local trimmed = String.trim(text)
         local length = String.len(trimmed)
@@ -35,7 +25,6 @@ export class Parse
         while index <= length do
             local code = String.byte(trimmed, index)!
 
-            -- 48 is "0", 57 is "9".
             if code < 48 or code > 57 then
                 return nil
             end
@@ -51,7 +40,6 @@ export class Parse
         return value
     end
 
-    -- A decimal number: "30", "-2", "0.5", ".25". Nil for anything else.
     static fn number(text: string) -> float?
         local trimmed = String.trim(text)
         local parts = String.match(trimmed, "^([+-]?)(%d*)%.?(%d*)$")
@@ -60,7 +48,6 @@ export class Parse
             return nil
         end
 
-        -- A lone "." or "5." is fine; "." alone was ruled out above.
         local whole = 0.0
         local wholeDigits = parts![2]
 
@@ -86,8 +73,6 @@ export class Parse
         return value
     end
 
-    -- A hex number: "FF8800", "#ff8800", "0xFF8800". Nil for anything that
-    -- isn't one.
     static fn hex(text: string) -> integer?
         local digits = String.trim(text)
 
@@ -109,7 +94,6 @@ export class Parse
             local code = String.byte(digits, i)!
             local digit = -1
 
-            -- "0"-"9", "A"-"F", "a"-"f".
             if code >= 48 and code <= 57 then
                 digit = code - 48
             elseif code >= 65 and code <= 70 then

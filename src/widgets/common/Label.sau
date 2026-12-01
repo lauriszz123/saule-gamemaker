@@ -1,23 +1,24 @@
 from uikit import *
 from theme import Palette, Metrics
 
--- ============================================================================
--- Label
--- ============================================================================
---
--- One line of interface text in the editor's type. Given less room than it
--- needs, it cuts itself short with an ellipsis rather than spilling over. uikit's `Text` defaults to
--- its own (dark-theme) colours, so every caption in the editor goes through
--- here instead of restating colour and size at each call site.
---
---     Label("Sprites")
---     Label("Ctrl+N", color: Palette.textMuted)
-
+--- One line of interface text in the editor's font, colour and size.
+---
+--- Use it for every caption instead of uikit's `Text`, which has its own
+--- dark-theme defaults. Text that doesn't fit is cut short with an ellipsis.
+---
+--- ```saule
+--- Label("Sprites")
+--- Label("Ctrl+N", color: Palette.textMuted)
+--- ```
 export class Label extends View
     text: string
     color: Color?
     size: float
 
+    --- @param text The text to show. Kept to a single line.
+    --- @param color Text colour. Defaults to `Palette.text`.
+    --- @param size Font size in logical pixels. Defaults to `Metrics.fontSize`.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         text: string = "",
         color: Color? = nil,

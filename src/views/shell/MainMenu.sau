@@ -5,14 +5,6 @@ from theme import *
 from widgets import *
 from CommandEntry import *
 
--- ============================================================================
--- MainMenu
--- ============================================================================
---
--- The menu bar of the main window: File, Edit, Resources, Scripts, Run,
--- Window, Help. Each menu is a list of commands, so this file is only the
--- *arrangement* — what each entry does lives in `editor/Commands.sau`.
-
 export class MainMenu extends View
     editor: Editor
     commands: Commands
@@ -141,7 +133,6 @@ export class MainMenu extends View
             commandEntry(c.closeAll),
         }
 
-        -- Then one entry per open window, ticked for the one in front.
         local workspace = self.editor.workspace
         local active = workspace.active()
 

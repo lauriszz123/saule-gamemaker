@@ -1,25 +1,5 @@
 from model import *
 
--- ============================================================================
--- ObjectReport
--- ============================================================================
---
--- "Show Information": an object written out as plain text — its settings,
--- then every event with its code. Handy for reading a whole object at once,
--- or pasting it somewhere.
---
---     Information about object: player
---
---     Sprite: spr_player
---     Solid: false
---     …
---
---     Alarm (ShootRate) — 30 steps, repeats
---         shoot()
---
---     Step
---         x += speed
-
 export class ObjectReport
     static fn describe(project: GameProject, id: integer) -> string
         local resource = project.find(id)

@@ -2,13 +2,6 @@ from uikit import Color
 from model import EventKind
 from Glyphs import *
 
--- ============================================================================
--- EventStyle
--- ============================================================================
---
--- How each kind of object event looks: its glyph and its accent colour, so
--- the event list, the Add Event dialog and the script windows agree.
-
 export class EventStyle
     static fn glyph(kind: EventKind) -> integer
         return match kind

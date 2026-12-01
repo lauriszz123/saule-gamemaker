@@ -5,17 +5,6 @@ from theme import *
 from widgets import *
 from views.shell.CommandEntry import *
 
--- ============================================================================
--- ResourceTreePanel
--- ============================================================================
---
--- The resource tree down the left of the main window: a folder per kind with
--- that kind's resources inside, then the game-wide items at the bottom.
---
--- The tree is rebuilt from the project on every change. Selection and which
--- folders are open live on the `Editor`, so they survive the rebuild — and so
--- creating a sprite can open the Sprites folder and select the new one.
-
 export class ResourceTreePanel extends View
     editor: Editor
     commands: Commands
@@ -54,8 +43,6 @@ export class ResourceTreePanel extends View
 
         return Edges(right: Palette.chromeEdge, child: tree)
     end
-
-    -- --- Building the tree ----------------------------------------------------------
 
     local fn buildNodes() -> TreeNode[]
         local project = self.editor.project
@@ -98,8 +85,6 @@ export class ResourceTreePanel extends View
         return roots
     end
 
-    -- Subgroups first, then the resources, the way a file browser lists
-    -- folders before files.
     local fn fill(node: TreeNode, group: ResourceGroup) -> nil
         for sub in group.groups do
             local child = node.add(
@@ -129,9 +114,6 @@ export class ResourceTreePanel extends View
         end
     end
 
-    -- --- Behaviour --------------------------------------------------------------------
-
-    -- Double-click: open whatever the item stands for.
     local fn activate(node: TreeNode) -> nil
         if node.tag != 0 then
             self.editor.openResource(node.tag)
@@ -142,7 +124,6 @@ export class ResourceTreePanel extends View
         end
     end
 
-    -- Right-click: what can be done to this item.
     local fn contextEntries(node: TreeNode) -> MenuEntry[]
         local c = self.commands
         local kind = self.kindOf(node)
@@ -187,7 +168,6 @@ export class ResourceTreePanel extends View
         return {}
     end
 
-    -- Which kind a folder or resource node belongs to.
     local fn kindOf(node: TreeNode) -> ResourceKind?
         if node.tag != 0 then
             return self.editor.project.find(node.tag)?.kind

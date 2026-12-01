@@ -2,21 +2,23 @@ from uikit import *
 from theme import Palette, Metrics
 from widgets.common import *
 
--- ============================================================================
--- ListBox
--- ============================================================================
---
--- A titled, bordered, scrolling list of one-line items — an object's events,
--- its actions, a room's instances. When there is nothing in it, it says so
--- in grey in the middle instead of being an empty white box.
---
---     ListBox(title: "Events:", items: names, emptyText: "No events yet")
-
+--- A titled, bordered, scrolling list of one-line text items, for display only.
+---
+--- With no items, `emptyText` shows in grey in the middle. For a list the user
+--- picks from, use `ChoiceList`.
+---
+--- ```saule
+--- ListBox(title: "Events:", items: names, emptyText: "No events yet")
+--- ```
 export class ListBox extends View
     title: string
     items: string[]
     emptyText: string
 
+    --- @param title Caption above the box. Empty for no caption.
+    --- @param items The lines, top to bottom.
+    --- @param emptyText Shown in grey in the middle when there are no items.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(title: string = "", items: string[] = {}, emptyText: string = "", key: string? = nil)
         self.super(key)
 

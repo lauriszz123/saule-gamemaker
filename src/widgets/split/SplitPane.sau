@@ -2,20 +2,16 @@ from uikit import *
 from theme import Palette, Metrics
 from widgets.common import *
 
--- ============================================================================
--- SplitPane
--- ============================================================================
---
--- Two panes side by side with a draggable bar between them. The leading
--- pane has a width you can drag; the trailing one takes the rest. In a
--- narrow window the leading pane gives way: it never takes more than half,
--- so the trailing one is always there too.
---
---     SplitPane(leading: resourceTree, trailing: workspace, initial: 240.0)
---
--- The width lives in the pane's element state, so it survives every rebuild
--- of what is inside it.
-
+--- Two panes side by side with a draggable bar between them.
+---
+--- The leading pane has the width the user drags it to, kept between `minimum`
+--- and `maximum`. The trailing pane takes the rest. The leading pane never takes
+--- more than half the room, so the trailing one stays visible in a narrow window.
+--- The width is kept in element state, so it survives rebuilds.
+---
+--- ```saule
+--- SplitPane(leading: resourceTree, trailing: workspace, initial: 240.0)
+--- ```
 export class SplitPane extends View
     leading: View?
     trailing: View?
@@ -23,6 +19,12 @@ export class SplitPane extends View
     minimum: float
     maximum: float
 
+    --- @param leading The left pane, whose width the user drags.
+    --- @param trailing The right pane, which fills the remaining width.
+    --- @param initial Width of the leading pane before the user drags it.
+    --- @param minimum Narrowest the user can drag the leading pane.
+    --- @param maximum Widest the user can drag the leading pane.
+    --- @param key Identity key. Give it one to keep the dragged width if the pane moves in the tree.
     fn init(
         leading: View? = nil,
         trailing: View? = nil,
@@ -56,12 +58,18 @@ export class SplitPane extends View
     end
 end
 
--- Lays the split out: the leading pane at `width`, but at most half of the
--- room; then the bar; then the trailing pane in whatever is left.
+--- Lays out a split: the leading pane at `width` (at most half the room), then the bar, then the trailing pane in what is left.
+---
+--- `SplitPane` uses this. Use it directly for a split whose width is controlled elsewhere.
 export class SplitLayout extends View
     width: float
     children: View[]
 
+    --- @param width Requested width of the leading pane.
+    --- @param leading The left pane.
+    --- @param bar The divider, laid out at its own natural width.
+    --- @param trailing The right pane.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(width: float, leading: View, bar: View, trailing: View, key: string? = nil)
         self.super(key)
 
@@ -99,14 +107,12 @@ export class SplitLayout extends View
     end
 end
 
--- The bar itself. Reports how far it was dragged since the last report.
---
--- `onDragTo` gives the pointer in the bar's own coordinates. The bar moves
--- along with the drag, so "where the pointer is now, minus where on the bar
--- it was grabbed" is exactly the distance still to move.
+--- The draggable divider bar of a `SplitPane`, with a left-right resize cursor.
 export class Splitter extends View
     onDrag: fn(float) -> nil
 
+    --- @param onDrag Called during a drag with how far the pointer moved horizontally since the last call, in logical pixels.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(onDrag: fn(float) -> nil, key: string? = nil)
         self.super(key)
 

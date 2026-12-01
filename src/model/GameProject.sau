@@ -8,16 +8,6 @@ from EventCatalog import *
 from ObjectEvent import *
 from ObjectData import *
 
--- ============================================================================
--- GameProject
--- ============================================================================
---
--- A whole game: its name, and one root group of resources per kind.
---
--- Everything that changes the project goes through a method here, and every
--- one of those methods ends with `changed.emit()` — so whoever is showing the
--- project (the resource tree, an open editor) only has to listen in one place.
-
 export class GameProject
     name: string
     changed: Signal
@@ -25,7 +15,6 @@ export class GameProject
     local roots: table<string, ResourceGroup>
     local nextId: integer
 
-    -- Per kind, the number the next default name gets: sprite0, sprite1, …
     local counters: table<string, integer>
 
     fn init(name: string = "untitled")
@@ -41,13 +30,10 @@ export class GameProject
         end
     end
 
-    -- The top-level group for a kind — the "Sprites" folder, for instance.
     fn root(kind: ResourceKind) -> ResourceGroup
         return self.roots[kind.value]!
     end
 
-    -- Make a new resource with the next free default name, file it in its
-    -- kind's root group, and hand it back.
     fn create(kind: ResourceKind) -> Resource
         local number = self.counters[kind.value]!
         self.counters[kind.value] = number + 1
@@ -73,13 +59,10 @@ export class GameProject
         return nil
     end
 
-    -- The sprite data of a sprite resource, or nil for anything else.
     fn sprite(id: integer) -> SpriteData?
         return self.find(id)?.sprite
     end
 
-    -- Every resource of a kind, in tree order: what a "pick a sprite" list
-    -- offers.
     fn all(kind: ResourceKind) -> Resource[]
         local list: Resource[] = {}
         self.root(kind).collect(list)
@@ -87,7 +70,6 @@ export class GameProject
         return list
     end
 
-    -- A resource's name, or `fallback` when the id is 0 or gone.
     fn nameOf(id: integer, fallback: string = "<none>") -> string
         if id == 0 then
             return fallback
@@ -96,15 +78,10 @@ export class GameProject
         return self.find(id)?.name ?? fallback
     end
 
-    -- --- Objects -------------------------------------------------------------------
-
-    -- The object data of an object resource, or nil for anything else.
     fn object(id: integer) -> ObjectData?
         return self.find(id)?.object
     end
 
-    -- Is `ancestor` the object's parent, or its parent's parent, …? Making
-    -- an object the parent of its own ancestor would be a loop.
     fn descendsFrom(id: integer, ancestor: integer) -> boolean
         local seen: table<integer, boolean> = {}
         local current = self.object(id)?.parentId ?? 0
@@ -121,8 +98,6 @@ export class GameProject
         return false
     end
 
-    -- The events an object gets from its parents and doesn't define itself.
-    -- The nearest parent wins when two define the same event.
     fn inherited(id: integer) -> InheritedEvent[]
         local own = self.object(id)
         local list: InheritedEvent[] = {}
@@ -165,8 +140,6 @@ export class GameProject
         return list
     end
 
-    -- How an event is shown: "Create", "Begin Step", "Alarm (ShootRate)",
-    -- "Collision with wall", "Key Press (Space)".
     fn eventTitle(event: ObjectEvent) -> string
         local kind = event.kind
 
@@ -181,8 +154,6 @@ export class GameProject
         return kind.title()
     end
 
-    -- Something inside a resource changed (a sprite's frames, its origin…).
-    -- The resource edits itself; this tells everyone watching the project.
     fn touch() -> nil
         self.changed.emit()
     end
@@ -198,8 +169,6 @@ export class GameProject
         self.changed.emit()
     end
 
-    -- Delete a resource. Objects stop referring to it: a sprite they showed
-    -- is cleared, a parent forgotten, collisions with it removed.
     fn delete(id: integer) -> boolean
         for kind in ResourceKinds.all() do
             if self.root(kind).remove(id) then
@@ -216,7 +185,6 @@ export class GameProject
         return false
     end
 
-    -- Total resources of every kind.
     fn count() -> integer
         local total = 0
 

@@ -3,27 +3,17 @@ from theme import Palette, Metrics
 from widgets.common import *
 from widgets.menu import *
 
--- ============================================================================
--- Dropdown
--- ============================================================================
---
--- A box showing one choice out of a list; clicking it opens the list as a
--- menu underneath. Choices are referred to by position, so the caller can
--- keep whatever they stand for (resource ids, enum values) in a list of its
--- own beside the labels.
---
---     Dropdown(items: names, selected: 2) do (index: integer)
---         editor.setObjectSprite(id, ids[index])
---     end
---
--- `selected` is 0 when nothing is chosen, and the placeholder shows.
-
+--- One choice in a `Dropdown`: a label with an optional glyph.
 export class DropdownItem
     label: string
     glyph: integer?
     glyphColor: Color?
     enabled: boolean
 
+    --- @param label The choice's text.
+    --- @param glyph Material Icons codepoint shown before the label, in the list and in the box.
+    --- @param glyphColor Tint for the glyph. Defaults to the text colour.
+    --- @param enabled `false` greys the choice out in the list so it can't be picked.
     fn init(label: string, glyph: integer? = nil, glyphColor: Color? = nil, enabled: boolean = true)
         self.label = label
         self.glyph = glyph
@@ -32,12 +22,29 @@ export class DropdownItem
     end
 end
 
+--- A box showing one choice from a list. Clicking it opens the list as a menu underneath.
+---
+--- Choices are referred to by their 1-based position, so the caller can keep
+--- what they stand for (ids, enum values) in a list of its own. The current
+--- choice is ticked in the open list. The box is greyed out when there is no
+--- `onChanged` or no items.
+---
+--- ```saule
+--- Dropdown(items: names, selected: 2, placeholder: "<none>") do (index: integer)
+---     editor.setObjectSprite(id, ids[index])
+--- end
+--- ```
 export class Dropdown extends View
     items: DropdownItem[]
     selected: integer
     placeholder: string
     onChanged: (fn(integer) -> nil)?
 
+    --- @param items The choices, top to bottom.
+    --- @param selected 1-based index of the current choice, or `0` for none, which shows `placeholder`.
+    --- @param placeholder Shown in muted text when nothing is chosen.
+    --- @param key Identity key for keeping element state across rebuilds.
+    --- @param onChanged Called with the index the user picked. `nil` disables the box. Can be given as a trailing `do … end` block.
     fn init(
         items: DropdownItem[] = {},
         selected: integer = 0,

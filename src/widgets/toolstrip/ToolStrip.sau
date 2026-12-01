@@ -2,22 +2,21 @@ from uikit import *
 from theme import Palette, Metrics
 from widgets.common import *
 
--- ============================================================================
--- ToolStrip
--- ============================================================================
---
--- The row of tool buttons under the menu bar. Its children are written as a
--- block, the same way a stack's are:
---
---     ToolStrip() do
---         ToolButton(glyph: Glyphs.newGame, tooltip: "New") do … end
---         ToolSeparator()
---         ToolButton(…)
---     end
-
+--- The row of tool buttons under a menu bar, with a bevelled top and a line along the bottom.
+---
+--- ```saule
+--- ToolStrip() do
+---     ToolButton(glyph: Glyphs.newGame, tooltip: "New") do … end
+---     ToolSeparator()
+---     ToolButton(glyph: Glyphs.run, tooltip: "Run") do … end
+--- end
+--- ```
 export class ToolStrip extends View
     children: View[]
 
+    --- @param children The buttons and separators, left to right.
+    --- @param key Identity key for keeping element state across rebuilds.
+    --- @param content A trailing `do … end` block that declares the children, as with stacks.
     fn init(children: View[] = {}, key: string? = nil, content: (fn() -> nil)? = nil)
         self.super(key)
 
@@ -36,8 +35,9 @@ export class ToolStrip extends View
     end
 end
 
--- The grooved upright line between groups of tool buttons.
+--- The grooved vertical line between groups of buttons in a `ToolStrip`.
 export class ToolSeparator extends View
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(key: string? = nil)
         self.super(key)
     end

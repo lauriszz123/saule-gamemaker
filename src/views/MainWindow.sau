@@ -7,27 +7,6 @@ from widgets import *
 from views.shell import *
 from views.resources import *
 
--- ============================================================================
--- MainWindow
--- ============================================================================
---
--- The whole editor screen:
---
---   ┌──────────────────────────────────────────────────────────┐
---   │ File  Edit  Resources  Scripts  Run  Window  Help        │  MainMenu
---   ├──────────────────────────────────────────────────────────┤
---   │ [new][open][save] | [▶][🐞] | [sprite][sound]… | [?]     │  MainToolStrip
---   ├────────────┬─────────────────────────────────────────────┤
---   │ ▸ Sprites  │                                             │
---   │ ▸ Sounds   │       editor windows float here             │  WorkspaceView
---   │ …          │                                             │
---   │ ResourceTreePanel                                        │
---   └────────────┴─────────────────────────────────────────────┘
---
--- It is the one place that listens to the editor. Whenever anything changes,
--- it rebuilds, and every panel below redraws from the editor's current state
--- — so no panel has to keep its own copy of anything, and none can go stale.
-
 export class MainWindow extends StatefulView
     editor: Editor
 
@@ -51,8 +30,6 @@ class MainWindowState extends State
         self.super()
 
         self.editor = editor
-        -- Not `Window.close()`: that pulls the window out from under the
-        -- rest of the frame, and the layout after it fails with "no window".
         self.commands = Commands(editor, () => App.quit())
         self.listener = 0
     end
@@ -84,8 +61,6 @@ class MainWindowState extends State
             ).expanded()
         end
 
-        -- Shortcuts are checked last, after whatever has focus has had its
-        -- chance — so typing in a field is never hijacked by a menu key.
         return KeyboardListener(onKeyDown: fn(event: KeyEvent)
             return commands.dispatch(event.key, event.command(), event.shift, event.alt)
         end, child: layout.background(Palette.chrome))

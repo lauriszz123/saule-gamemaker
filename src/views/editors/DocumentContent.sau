@@ -15,13 +15,6 @@ from PendingEditor import *
 from GameInfoEditor import *
 from GameSettingsEditor import *
 
--- ============================================================================
--- DocumentContent
--- ============================================================================
---
--- What goes inside an editor window: picks the right editor for the
--- document. Adding an editor for a new kind is one line here.
-
 export class DocumentContent extends View
     editor: Editor
     document: Document

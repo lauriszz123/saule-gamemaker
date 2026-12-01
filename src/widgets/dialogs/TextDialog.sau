@@ -4,15 +4,21 @@ from widgets.common import *
 from widgets.form import *
 from DialogFrame import *
 
--- ============================================================================
--- openTextDialog
--- ============================================================================
---
--- Show a block of text in a modal window with a Close button — read-only,
--- scrolling, for reports like an object's "Show Information".
---
---     openTextDialog(context, title: "Object Information", text: report)
-
+--- Shows read-only text in a modal, scrolling window with a Close button.
+---
+--- Escape, Enter, Close or the title bar's close button dismiss it.
+---
+--- ```saule
+--- openTextDialog(context, title: "Object Information", text: report)
+--- ```
+---
+--- @param context Any build context in the window. Used to reach the overlay.
+--- @param title Text on the dialog's title bar.
+--- @param text The text to show. Long lines wrap.
+--- @param glyph Material Icons codepoint shown on the title bar.
+--- @param width Dialog width in logical pixels.
+--- @param height Dialog height in logical pixels.
+--- @return A handle that can close the dialog early, or `nil` if the context has no window yet.
 export fn openTextDialog(
     context: BuildContext,
     title: string,

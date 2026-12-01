@@ -5,39 +5,19 @@ from Workspace import *
 from SpriteImporter import *
 from ObjectReport import *
 
--- ============================================================================
--- Editor
--- ============================================================================
---
--- One editing session: the game being edited, the windows open on it, and
--- what is selected in the resource tree.
---
--- This is the layer between the data and the screen. The views call methods
--- here ("create a sprite", "open that room"); the methods change the model
--- and the workspace; `changed` fires; the views redraw. The views never
--- change the model directly, and nothing in here draws.
-
 export class Editor
     project: GameProject
     workspace: Workspace
 
-    -- Fires after anything the screen shows has changed.
     changed: Signal
 
-    -- Which tree item is selected, by node id (see `NodeIds`), and the
-    -- resource it stands for, or 0 when it isn't a resource.
     selectedNode: string?
     selectedResource: integer
 
-    -- Which tree folders are open, by node id.
     expanded: table<string, boolean>
 
-    -- Where the last image was loaded from, so the next file dialog opens
-    -- there instead of back at the start.
     imageFolder: string
 
-    -- Colours chosen in the colour picker, newest first, shared by every
-    -- image editor so a colour picked in one is at hand in the next.
     recentColors: integer[]
 
     local projectListener: integer
@@ -56,9 +36,6 @@ export class Editor
         self.workspace.changed.connect(() => self.changed.emit())
     end
 
-    -- --- The game -------------------------------------------------------------
-
-    -- Throw the current game away and start an empty one.
     fn newGame() -> nil
         self.project.changed.disconnect(self.projectListener)
 
@@ -69,14 +46,9 @@ export class Editor
         self.selectedResource = 0
         self.expanded = {}
 
-        -- Emits `changed` for us.
         self.workspace.closeAll()
     end
 
-    -- --- Resources --------------------------------------------------------------
-
-    -- Make a new resource, show it in the tree, and open its editor — what
-    -- every "Create …" button does.
     fn createResource(kind: ResourceKind) -> Resource
         local resource = self.project.create(kind)
 
@@ -106,7 +78,6 @@ export class Editor
     fn deleteResource(id: integer) -> nil
         self.workspace.closeResource(id)
 
-        -- Collisions with it are about to go, and their script windows too.
         for resource in self.project.all(ResourceKind.Object) do
             for event in resource.object!.events do
                 if event.kind == EventKind.Collision and event.target == id then
@@ -131,14 +102,10 @@ export class Editor
         return self.project.find(self.selectedResource)
     end
 
-    -- --- Sprites ----------------------------------------------------------------------
-
     fn sprite(id: integer) -> SpriteData?
         return self.project.sprite(id)
     end
 
-    -- Load Sprite: replace every frame with the ones in `path`. Returns
-    -- false, changing nothing, when the file can't be read.
     fn loadSprite(id: integer, path: string) -> boolean
         local sprite = self.sprite(id)
         local frames = SpriteImporter.read(path)
@@ -147,7 +114,6 @@ export class Editor
             return false
         end
 
-        -- The old frames are gone, so are any image editors painting them.
         for frame in sprite!.frames do
             self.workspace.closePart(id, frame.id)
         end
@@ -159,8 +125,6 @@ export class Editor
         return true
     end
 
-    -- Add a transparent subimage at the end, the size of the ones already
-    -- there (32 × 32 for an empty sprite). Returns its position.
     fn addBlankSpriteFrame(id: integer) -> integer
         local sprite = self.sprite(id)
 
@@ -182,7 +146,6 @@ export class Editor
         return sprite!.count()
     end
 
-    -- Add from file: append the frames in `path` after the existing ones.
     fn addSpriteFrames(id: integer, path: string) -> boolean
         local sprite = self.sprite(id)
         local frames = SpriteImporter.read(path)
@@ -253,7 +216,6 @@ export class Editor
         end
     end
 
-    -- Shift a frame one place left (-1) or right (+1); returns its new index.
     fn moveSpriteFrame(id: integer, index: integer, delta: integer) -> integer
         local sprite = self.sprite(id)
 
@@ -267,14 +229,12 @@ export class Editor
         return moved
     end
 
-    -- Edit Sprite: open the frame editor for a sprite.
     fn openSpriteFrames(id: integer) -> nil
         if self.sprite(id) != nil then
             self.workspace.open(DocumentKind.SpriteFrames, id, 620.0, 440.0)
         end
     end
 
-    -- The image editor for one subimage, by the frame's id.
     fn openSpriteImage(id: integer, frameId: integer) -> nil
         if self.spriteFrame(id, frameId) != nil then
             self.workspace.open(DocumentKind.SpriteImage, id, 780.0, 600.0, frameId)
@@ -293,8 +253,6 @@ export class Editor
         return frame
     end
 
-    -- Put a picked colour at the front of the recent ones, once, keeping a
-    -- short list.
     fn rememberColor(argb: integer) -> nil
         local index = Table.indexOf(self.recentColors, argb)
 
@@ -309,8 +267,6 @@ export class Editor
         end
     end
 
-    -- The image editor finished a stroke, undo or redo: the pixels changed,
-    -- so everything else showing them redraws.
     fn spriteImageChanged() -> nil
         self.project.touch()
     end
@@ -322,8 +278,6 @@ export class Editor
             self.imageFolder = found![1]
         end
     end
-
-    -- --- Objects ------------------------------------------------------------------------
 
     fn object(id: integer) -> ObjectData?
         return self.project.object(id)
@@ -338,7 +292,6 @@ export class Editor
         end
     end
 
-    -- "New" beside the sprite box: make a sprite, use it, and open it.
     fn createObjectSprite(id: integer) -> nil
         local sprite = self.project.create(ResourceKind.Sprite)
 
@@ -356,8 +309,6 @@ export class Editor
         end
     end
 
-    -- Could `parentId` be this object's parent? Not itself, and not one of
-    -- its own children (or theirs), which would make a loop.
     fn canBeParent(id: integer, parentId: integer) -> boolean
         if parentId == 0 then
             return true
@@ -401,14 +352,10 @@ export class Editor
         end
     end
 
-    -- --- Events -------------------------------------------------------------------------
-
     fn objectEvent(id: integer, eventId: integer) -> ObjectEvent?
         return self.object(id)?.find(eventId)
     end
 
-    -- Why (kind, detail, target) can't be added to the object — or changed
-    -- to, when `except` is the event being changed — or nil when it can.
     fn eventProblem(
         id: integer,
         kind: EventKind,
@@ -445,8 +392,6 @@ export class Editor
         return nil
     end
 
-    -- Add an event, if the object doesn't have it already. Returns the new
-    -- event's id, or 0 when it couldn't be added.
     fn addObjectEvent(id: integer, kind: EventKind, detail: string, target: integer) -> integer
         if self.eventProblem(id, kind, detail, target) != nil then
             return 0
@@ -458,8 +403,6 @@ export class Editor
         return event.id
     end
 
-    -- Turn an event into a different one, keeping its code — GameMaker's
-    -- "Change". An alarm keeps its settings only while it stays an alarm.
     fn changeObjectEvent(
         id: integer,
         eventId: integer,
@@ -489,8 +432,6 @@ export class Editor
         return true
     end
 
-    -- Rename an alarm or user event. False, changing nothing, for a name
-    -- that's empty, malformed or taken.
     fn renameObjectEvent(id: integer, eventId: integer, name: string) -> boolean
         local event = self.objectEvent(id, eventId)
 
@@ -528,8 +469,6 @@ export class Editor
         end
     end
 
-    -- Give the object its own copy of an event it inherits, to change.
-    -- Returns the copy's id.
     fn overrideEvent(id: integer, inherited: ObjectEvent) -> integer
         local object = self.object(id)
 
@@ -549,19 +488,15 @@ export class Editor
         return event.id
     end
 
-    -- The script window of one event.
     fn openEventScript(id: integer, eventId: integer) -> nil
         if self.objectEvent(id, eventId) != nil then
             self.workspace.open(DocumentKind.EventScript, id, 620.0, 460.0, eventId)
         end
     end
 
-    -- "Show Information": everything about an object as plain text.
     fn objectInformation(id: integer) -> string
         return ObjectReport.describe(self.project, id)
     end
-
-    -- --- Game-wide documents ------------------------------------------------------
 
     fn openGameInformation() -> nil
         self.workspace.open(DocumentKind.GameInformation, 0, 520.0, 400.0)
@@ -571,7 +506,6 @@ export class Editor
         self.workspace.open(DocumentKind.GameSettings, 0, 560.0, 420.0)
     end
 
-    -- What a document's title bar says.
     fn titleOf(document: Document) -> string
         return match document.kind
             case DocumentKind.GameInformation then "Game Information"
@@ -637,8 +571,6 @@ export class Editor
         return resource!.kind.title() .. " Properties: " .. resource!.name
     end
 
-    -- --- The resource tree ----------------------------------------------------------
-
     fn select(node: string?, resourceId: integer = 0) -> nil
         if self.selectedNode == node then
             return
@@ -662,8 +594,6 @@ export class Editor
         self.changed.emit()
     end
 
-    -- How big a new editor window opens, per kind. Rooms and objects have
-    -- the most to show; a sound or a font very little.
     static fn windowSize(kind: ResourceKind) -> (float, float)
         if kind == ResourceKind.Room then
             return 760.0, 520.0
@@ -682,13 +612,6 @@ export class Editor
         return 440.0, 300.0
     end
 end
-
--- ============================================================================
--- NodeIds
--- ============================================================================
---
--- The ids the resource tree gives its items. Selection and expansion are
--- stored by these, so they live next to the state that uses them.
 
 export class NodeIds
     static gameInformation: string = "gameinfo"

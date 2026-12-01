@@ -4,38 +4,20 @@ from theme import Palette
 from widgets.preview.Checkerboard import *
 from widgets.preview.ImageRegion import *
 
--- ============================================================================
--- PixelCanvas
--- ============================================================================
---
--- An image blown up so its pixels can be painted one at a time: crisp
--- magnified pixels over a transparency checkerboard, a pixel grid once the
--- pixels are big enough to want one, and the pixel under the pointer
--- outlined.
---
---     PixelCanvas(
---         region: ImageRegion.whole(image, 32, 32),
---         zoom: 0,                          -- 0 fits the space
---         cursor: cursor,                   -- where the pointer is, for a readout
---         onPress: fn(x, y, button) … end,  -- in image pixels; 1 left, 2 right
---         onDrag: fn(x, y) … end,
---         onRelease: fn() … end,
---         onZoom: fn(step) … end            -- the wheel: +1 in, -1 out
---     )
---
--- It paints straight from the image every frame, so a stroke shows the
--- moment the pixels change — nothing has to rebuild. Pointer positions are
--- reported even off the edge of the image, so a line or a rectangle can be
--- dragged past it.
-
+--- Where the pointer is on a `PixelCanvas`, shared with whatever reports it, such as `PixelReadout`.
+---
+--- The canvas writes to it on every pointer move and paint, so readers see the
+--- current values without rebuilding. Create one, keep it across rebuilds, and
+--- pass it to both.
 export class PixelCursor
     x: integer
     y: integer
     inside: boolean
 
-    -- The magnification actually on screen — what "fit" worked out to.
+    --- The magnification on screen, which is what `zoom: 0` (fit) worked out to.
     zoom: integer
 
+    --- A cursor at (0, 0), outside the image, at 1×.
     fn init()
         self.x = 0
         self.y = 0
@@ -44,6 +26,25 @@ export class PixelCursor
     end
 end
 
+--- An image magnified so its pixels can be painted one at a time.
+---
+--- Pixels are drawn crisp over a transparency checkerboard. A pixel grid shows
+--- from 6× up, and the pixel under the pointer is outlined. It draws from the
+--- image on every frame, so painted pixels show at once without a rebuild.
+--- Pointer positions are reported even outside the image, so a line or
+--- rectangle can be dragged past the edge.
+---
+--- ```saule
+--- PixelCanvas(
+---     region: ImageRegion.whole(image, 32, 32),
+---     cursor: cursor,
+---     zoom: 0,
+---     onPress: (x: integer, y: integer, button: integer) => session.press(x, y, button),
+---     onDrag: (x: integer, y: integer) => session.drag(x, y),
+---     onRelease: () => session.release(),
+---     onZoom: (step: integer) => session.zoomBy(step)
+--- )
+--- ```
 export class PixelCanvas extends View
     region: ImageRegion
     zoom: integer
@@ -54,6 +55,15 @@ export class PixelCanvas extends View
     onRelease: fn() -> nil
     onZoom: fn(integer) -> nil
 
+    --- @param region The part of the image to show and paint.
+    --- @param cursor Updated with the pointer's pixel and the zoom on screen.
+    --- @param zoom Magnification in whole steps. `0` picks the largest that fits, up to 32×.
+    --- @param showGrid Draws the pixel grid when zoomed to 6× or more.
+    --- @param onPress Called when the left or right button goes down inside, with the image pixel and the button (`1` left, `2` right). Other buttons are ignored.
+    --- @param onDrag Called while a button is held and the pointer moves to a different pixel.
+    --- @param onRelease Called when the button that started the press is released.
+    --- @param onZoom Called on mouse wheel over the canvas: `1` to zoom in, `-1` to zoom out.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         region: ImageRegion,
         cursor: PixelCursor,
@@ -81,8 +91,6 @@ export class PixelCanvas extends View
         return constraints.biggest()
     end
 
-    -- The magnification to draw at: the one asked for, or the largest whole
-    -- step that fits with a margin.
     local fn effectiveZoom(el: Element) -> integer
         if self.zoom > 0 then
             return self.zoom
@@ -95,7 +103,6 @@ export class PixelCanvas extends View
         return Math.clamp(fit, 1, 32)
     end
 
-    -- Top-left of the image inside the view, in view coordinates.
     local fn origin(el: Element, zoom: integer) -> (float, float)
         local drawnW = (self.region.width * zoom) as float
         local drawnH = (self.region.height * zoom) as float
@@ -152,8 +159,6 @@ export class PixelCanvas extends View
         Graphics.rectangle("fill", ix - 1.0, iy, 1.0, drawnH)
         Graphics.rectangle("fill", ix + drawnW, iy, 1.0, drawnH)
 
-        -- The pixel under the pointer: a dark and a light outline, so it shows
-        -- on any colour.
         local c = self.cursor
         if c.inside and c.x >= 0 and c.y >= 0 and c.x < r.width and c.y < r.height then
             local px = ix + (c.x as float) * scale
@@ -181,7 +186,6 @@ export class PixelCanvas extends View
         end
     end
 
-    -- The image pixel under view position (x, y).
     local fn pixelAt(el: Element, x: float, y: float) -> (integer, integer)
         local zoom = self.effectiveZoom(el)
         local left: float, top: float = self.origin(el, zoom)

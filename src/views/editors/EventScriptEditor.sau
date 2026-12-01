@@ -4,25 +4,6 @@ from editor import *
 from theme import *
 from widgets import *
 
--- ============================================================================
--- EventScriptEditor
--- ============================================================================
---
--- The code of one object event, in a window of its own — opened with "Edit
--- Script", or by double-clicking the event.
---
---   ┌──────────────────────────────────────────────────────┐
---   │ ⏰ player · Alarm (ShootRate)                  [ OK ] │
---   ├──────────────────────────────────────────────────────┤
---   │ shoot()                                              │
---   │                                                      │
---   ├──────────────────────────────────────────────────────┤
---   │ 1 line                                               │
---   └──────────────────────────────────────────────────────┘
---
--- Every keystroke is stored straight away, so the object window's preview
--- follows along and nothing is lost when the window closes.
-
 export class EventScriptEditor extends View
     editor: Editor
     objectId: integer

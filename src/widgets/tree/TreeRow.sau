@@ -3,17 +3,11 @@ from theme import Palette, Metrics, Glyphs
 from widgets.common import *
 from TreeNode import *
 
--- ============================================================================
--- TreeRow
--- ============================================================================
---
--- One visible line of a tree:  ▸ [glyph] label
---
--- The expander toggles; pressing the row selects it; double-clicking it
--- activates it; right-clicking selects it and asks for a context menu. The
--- row reports all of that upward and decides none of it — the `TreeView`
--- owns the behaviour.
-
+--- One visible line of a `TreeView`: indent, expander, glyph and label.
+---
+--- The row only reports what happened. Clicking the expander toggles, pressing
+--- the row selects, double-clicking activates, and right-clicking selects and
+--- asks for a context menu. `TreeView` decides what each one does.
 export class TreeRow extends View
     node: TreeNode
     depth: integer
@@ -24,6 +18,15 @@ export class TreeRow extends View
     onActivate: fn() -> nil
     onContextMenu: fn(float, float) -> nil
 
+    --- @param node The node to show.
+    --- @param depth Nesting level. Each level indents by `Metrics.treeIndent`.
+    --- @param expanded Whether the node's children are shown. Picks the arrow and the open glyph.
+    --- @param selected Draws the label highlighted.
+    --- @param onToggle Called when the expander is clicked.
+    --- @param onSelect Called when the row is pressed or right-clicked.
+    --- @param onActivate Called on double-click.
+    --- @param onContextMenu Called on right-click with the pointer position in window coordinates.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         node: TreeNode,
         depth: integer,
@@ -69,7 +72,6 @@ export class TreeRow extends View
             glyph = node.openGlyph!
         end
 
-        -- Only the label is highlighted, the way a classic tree does it.
         local label: View = Label(node.label).padding(
             insets: EdgeInsets.symmetric(horizontal: 4.0, vertical: 1.0)
         )

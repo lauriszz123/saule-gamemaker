@@ -4,27 +4,24 @@ from widgets.common import *
 from Menu import *
 from MenuPopup import *
 
--- ============================================================================
--- MenuBar
--- ============================================================================
---
--- The row of menu titles across the top of the window.
---
---     MenuBar(menus: {
---         Menu("File", {…}),
---         Menu("Edit", {…}),
---     })
---
--- It behaves the way a desktop menu bar does: click a title to drop its menu,
--- then just *slide* along the bar and each title you pass over opens in turn.
--- Clicking the open title again, clicking away, or Escape closes it.
---
--- Which menu is open lives in the bar's own element state, so nothing outside
--- has to track it.
-
+--- The row of menu titles across the top of a window.
+---
+--- It behaves like a desktop menu bar. Click a title to drop its menu, then
+--- slide along the bar and each title the pointer passes over opens in turn.
+--- Clicking the open title again, clicking away, or Escape closes it. Which menu
+--- is open is kept in the bar's own state.
+---
+--- ```saule
+--- MenuBar(menus: {
+---     Menu("File", {…}),
+---     Menu("Edit", {…}),
+--- })
+--- ```
 export class MenuBar extends View
     menus: Menu[]
 
+    --- @param menus The menus, left to right.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(menus: Menu[], key: string? = nil)
         self.super(key)
 
@@ -35,8 +32,6 @@ export class MenuBar extends View
         local open = context.state("open", 0)
         local scratch = context.data().scratch
 
-        -- Drop menu `index` below the title whose element is `anchor`. Any
-        -- menu already open is swapped out without counting as a dismissal.
         local openAt = fn(index: integer, anchor: Element)
             local previous = scratch.handle as OverlayHandle?
             previous?.close()
@@ -70,8 +65,6 @@ export class MenuBar extends View
                     openAt(i, anchor)
                 end,
                 onEnter: fn(anchor: Element)
-                    -- Sliding across the bar while a menu is down opens the
-                    -- menu under the pointer instead.
                     if open.int() != 0 and open.int() != i then
                         openAt(i, anchor)
                     end
@@ -89,13 +82,18 @@ export class MenuBar extends View
     end
 end
 
--- One title on the bar: "File", "Edit", …
+--- One title on a `MenuBar`. It highlights on hover and stays pressed while its menu is open.
 export class MenuBarTitle extends View
     title: string
     isOpen: boolean
     onPress: fn(Element) -> nil
     onEnter: fn(Element) -> nil
 
+    --- @param title The menu's name.
+    --- @param isOpen Whether this title's menu is currently dropped down.
+    --- @param onPress Called on press with the title's element, so the menu can be placed below it.
+    --- @param onEnter Called with the title's element when the pointer moves onto it.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         title: string,
         isOpen: boolean,

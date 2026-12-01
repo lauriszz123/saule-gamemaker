@@ -6,27 +6,6 @@ from widgets import *
 from ResourceEditor import *
 from SpriteRegions import *
 
--- ============================================================================
--- SpriteEditor
--- ============================================================================
---
--- Sprite Properties.
---
---   ┌────────────────────────────┬────────────────────────────────┐
---   │ Name: [sprite0         ]   │                                │
---   │ [ Load Sprite ]            │        ░░▓▓░░                  │
---   │ [ Edit Sprite ]            │        ▓▓██▓▓   ← preview,     │
---   │ Width 16   Height 16       │        ░░▓▓░░     origin cross │
---   │ Subimages 8                │                                │
---   │ Show  [<] 3 / 8 [>]  [▶]   │                                │
---   │ Origin X [8] Y [8] [Center]│  click the image to set origin │
---   │ Collision ☑ Precise …      │                                │
---   │ [          OK          ]   │                                │
---   └────────────────────────────┴────────────────────────────────┘
---
--- Which subimage is showing and whether it is playing belong to this window,
--- not to the game, so they live in the view's own state.
-
 export class SpriteEditor extends ResourceEditor
     fn init(editor: Editor, resource: Resource, documentId: integer, key: string? = nil)
         self.super(editor, resource, documentId, key)
@@ -59,7 +38,6 @@ export class SpriteEditor extends ResourceEditor
             )
         end
 
-        -- Stepping wraps round, the way the subimages of an animation do.
         local step = fn(delta: integer) -> nil
             if count > 0 then
                 shown.set((index - 1 + delta + count) % count + 1)
@@ -180,8 +158,6 @@ export class SpriteEditor extends ResourceEditor
         end
     end
 
-    -- --- Pieces -----------------------------------------------------------------
-
     local fn emptyPrompt() -> View
         return VStack(alignment: StackAlignment.Center, sizing: StackSize.Fit, spacing: 8.0) do
             Icon(Glyphs.sprite, 44.0, ResourceStyle.accent(ResourceKind.Sprite).withAlpha(0.55))
@@ -199,7 +175,6 @@ export class SpriteEditor extends ResourceEditor
         end.centered()
     end
 
-    -- "3 / 8", or "–" for an empty sprite.
     local fn counter(index: integer, count: integer) -> string
         if count == 0 then
             return "–"
@@ -208,7 +183,6 @@ export class SpriteEditor extends ResourceEditor
         return index .. " / " .. count
     end
 
-    -- The action, only when `enabled` — a button with no action greys out.
     local fn onlyIf(enabled: boolean, action: fn() -> nil) -> (fn() -> nil)?
         if enabled then
             return action

@@ -2,23 +2,27 @@ from shine import Graphics
 from uikit import *
 from theme import Palette
 
--- ============================================================================
--- Rule
--- ============================================================================
---
--- A one-pixel line: across a column (`Rule()`) or down a row
--- (`Rule(vertical: true)`). It stretches along its length to whatever it is
--- given and takes exactly `thickness` across it.
---
--- `etched` draws the classic grooved separator — a shadow line with a light
--- line beside it — the way menu and tool-strip separators look.
-
+--- A one-pixel separator line, horizontal by default.
+---
+--- It stretches along its length to fill the room it gets and is exactly
+--- `thickness` thick (twice that when `etched`).
+---
+--- ```saule
+--- Rule()
+--- Rule(vertical: true)
+--- Rule(etched: true)
+--- ```
 export class Rule extends View
     vertical: boolean
     color: Color?
     thickness: float
     etched: boolean
 
+    --- @param vertical `true` for a line running down a row, `false` for one running across a column.
+    --- @param color Line colour. Defaults to `Palette.chromeEdge`.
+    --- @param thickness Line thickness in logical pixels.
+    --- @param etched Draws the classic grooved look: the line plus a light line beside it, as in menu and tool-strip separators.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         vertical: boolean = false,
         color: Color? = nil,

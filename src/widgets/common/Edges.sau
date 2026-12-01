@@ -1,16 +1,19 @@
 from shine import Graphics
 from uikit import *
 
--- ============================================================================
--- Edges
--- ============================================================================
---
--- A filled box with a one-pixel line on whichever sides you name. The chrome
--- is built out of these: the menu bar has a line along its bottom, a panel a
--- line all round, a sunken field a dark top-left and a light bottom-right.
---
---     Edges(fill: Palette.chrome, bottom: Palette.chromeEdge, child: bar)
-
+--- A filled box with a one-pixel line on whichever sides are given a colour.
+---
+--- Most of the chrome is built from these: a bar with a line along its bottom,
+--- a panel outlined all round, a sunken field with a dark top-left and a light
+--- bottom-right. Lines are painted over the child.
+---
+--- An opaque `fill` also hides what is behind it from the pointer, so controls
+--- underneath never light up through it.
+---
+--- ```saule
+--- Edges(fill: Palette.chrome, bottom: Palette.chromeEdge, child: bar)
+--- Edges.box(content, Palette.bevelShadow, Palette.chrome)
+--- ```
 export class Edges extends SingleChildView
     fill: Color?
     top: Color?
@@ -18,6 +21,13 @@ export class Edges extends SingleChildView
     left: Color?
     right: Color?
 
+    --- @param child The view inside the box.
+    --- @param fill Background colour. `nil` leaves it transparent.
+    --- @param top Colour of the line along the top edge, or `nil` for none.
+    --- @param bottom Colour of the line along the bottom edge, or `nil` for none.
+    --- @param left Colour of the line down the left edge, or `nil` for none.
+    --- @param right Colour of the line down the right edge, or `nil` for none.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         child: View? = nil,
         fill: Color? = nil,
@@ -36,13 +46,16 @@ export class Edges extends SingleChildView
         self.right = right
     end
 
-    -- The same colour on all four sides.
+    --- A box outlined in the same colour on all four sides.
+    ---
+    --- @param child The view inside the box.
+    --- @param line Colour of the outline.
+    --- @param fill Background colour, or `nil` for transparent.
+    --- @return The outlined `Edges`.
     static fn box(child: View, line: Color, fill: Color? = nil) -> Edges
         return Edges(child, fill, line, line, line, line)
     end
 
-    -- A filled box hides what is behind it, from the pointer as well as the
-    -- eye: hovering over it never lights up a control underneath.
     fn occludes(el: Element) -> boolean
         local fill = self.fill
 

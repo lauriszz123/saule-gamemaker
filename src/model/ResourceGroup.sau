@@ -1,14 +1,6 @@
 from ResourceKind import *
 from Resource import *
 
--- ============================================================================
--- ResourceGroup
--- ============================================================================
---
--- A folder in the resource tree. Every kind has one root group ("Sprites",
--- "Objects", …) and groups can nest, so a big game can file its sprites
--- under "Player", "Enemies" and so on.
-
 export class ResourceGroup
     name: string
     kind: ResourceKind
@@ -30,7 +22,6 @@ export class ResourceGroup
         self.groups[#self.groups + 1] = group
     end
 
-    -- Remove a resource from this group or any group below it.
     fn remove(id: integer) -> boolean
         for i = 1, #self.resources do
             if self.resources[i].id == id then
@@ -67,7 +58,6 @@ export class ResourceGroup
         return nil
     end
 
-    -- Every resource in here and in the groups below, in tree order.
     fn collect(into: Resource[]) -> nil
         for resource in self.resources do
             into[#into + 1] = resource
@@ -78,7 +68,6 @@ export class ResourceGroup
         end
     end
 
-    -- How many resources are in here, counting subgroups.
     fn count() -> integer
         local total = #self.resources
 

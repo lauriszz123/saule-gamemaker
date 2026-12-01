@@ -4,20 +4,24 @@ from theme import Palette
 from widgets.preview.Checkerboard import *
 from Argb import *
 
--- ============================================================================
--- Swatch
--- ============================================================================
---
--- One colour in a palette: a small square of it, over a checkerboard so a
--- see-through colour shows as one. Left-clicking picks it as the left colour,
--- right-clicking as the right.
-
+--- A small square of one colour, for a palette. Left-click and right-click report the colour separately.
+---
+--- Translucent colours are drawn over a checkerboard.
+---
+--- ```saule
+--- Swatch(argb: 0xFFD81E1E, onLeft: setLeft, onRight: setRight)
+--- ```
 export class Swatch extends View
     argb: integer
     size: float
     onLeft: fn(integer) -> nil
     onRight: fn(integer) -> nil
 
+    --- @param argb The colour as `0xAARRGGBB`.
+    --- @param size Side of the square in logical pixels.
+    --- @param onLeft Called with `argb` on a left click.
+    --- @param onRight Called with `argb` on a right click.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         argb: integer,
         size: float = 18.0,
@@ -59,7 +63,13 @@ export class Swatch extends View
         return true
     end
 
-    -- A colour filling a rectangle, over a checkerboard when it isn't opaque.
+    --- Fills a rectangle with a colour, over a checkerboard when the colour isn't opaque. Call it from a `paint` method.
+    ---
+    --- @param argb The colour as `0xAARRGGBB`.
+    --- @param x Left edge in screen coordinates.
+    --- @param y Top edge in screen coordinates.
+    --- @param w Width of the rectangle.
+    --- @param h Height of the rectangle.
     static fn paintColor(argb: integer, x: float, y: float, w: float, h: float) -> nil
         if Argb.alpha(argb) < 0xFF then
             Checkerboard.fill(x, y, w, h, 4.0)
@@ -70,9 +80,14 @@ export class Swatch extends View
     end
 end
 
--- The two colours in hand, the way a paint program shows them: the left
--- colour as a square in front, the right one behind it, down and to the
--- right. Clicking a square asks for a new colour for that slot.
+--- The two colours in hand, as a paint program shows them: the left colour in front, the right one behind it, down and to the right.
+---
+--- Clicking a square asks for a new colour for that slot. Where they overlap,
+--- the front square wins. The view is 64 × 52 px.
+---
+--- ```saule
+--- ColorPair(left: session.left, right: session.right, onLeft: pickLeft, onRight: pickRight)
+--- ```
 export class ColorPair extends View
     left: integer
     right: integer
@@ -81,6 +96,11 @@ export class ColorPair extends View
 
     static local side: float = 34.0
 
+    --- @param left The front colour, as `0xAARRGGBB`.
+    --- @param right The back colour, as `0xAARRGGBB`.
+    --- @param onLeft Called when the front square is clicked.
+    --- @param onRight Called when the visible part of the back square is clicked.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         left: integer,
         right: integer,
@@ -114,7 +134,6 @@ export class ColorPair extends View
         Graphics.rectangle("line", x - 1.5, y - 1.5, side + 3.0, side + 3.0)
     end
 
-    -- The front (left) square wins where the two overlap, as it is drawn.
     fn handleEvent(el: Element, event: PointerEvent, x: float, y: float, inside: boolean) -> boolean
         if event.kind != PointerKind.Down or not inside then
             return false

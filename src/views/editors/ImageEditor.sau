@@ -5,34 +5,6 @@ from theme import *
 from widgets import *
 from util import Parse
 
--- ============================================================================
--- ImageEditor
--- ============================================================================
---
--- Painting one subimage of a sprite, pixel by pixel.
---
---   ┌──────────────────────────────────────────────────────────────┐
---   │ [undo][redo] | [−][+][fit][grid] | [clear]                   │
---   ├────┬───────────────────────────────────────────┬─────────────┤
---   │ ✎  │                                           │  ■ left      │
---   │ ⌫  │          magnified pixels, grid,          │    ■ right   │
---   │ ─  │          pointer pixel outlined           │  [#000000]   │
---   │ □  │                                           │  palette     │
---   │ ■  │                                           │  ▪▪▪▪▪▪      │
---   │ ◢  │                                           │  ▪▪▪▪▪▪      │
---   │ ⟟  │                                           │              │
---   ├────┴───────────────────────────────────────────┴─────────────┤
---   │ x 4, y 7     32 × 32 pixels     800%     Pencil              │
---   └──────────────────────────────────────────────────────────────┘
---
--- The left mouse button paints with the left colour, the right button with
--- the right one. The work itself — tools, colours, undo — is an
--- `ImageSession` from the editor layer; this window keeps one for as long as
--- it is open and draws it.
---
--- Pixels are edited in place, so the sprite's other views show the change as
--- soon as a stroke ends.
-
 export class ImageEditor extends StatefulView
     editor: Editor
     resourceId: integer
@@ -67,8 +39,6 @@ class ImageEditorState extends State
     local session: ImageSession?
     local cursor: PixelCursor
 
-    -- The colours a new editor offers: greys, the classic sixteen, and some
-    -- softer tones for shading.
     static local paletteColors: integer[] = {
         0x00000000,
         0xFF000000,
@@ -154,14 +124,10 @@ class ImageEditorState extends State
             )
         end
 
-        -- Shortcuts, only while this is the window in front: two image
-        -- editors open side by side must not both undo.
         return KeyboardListener(onKeyDown: fn(event: KeyEvent)
             return self.shortcut(s, event)
         end, child: layout)
     end
-
-    -- --- The three columns -------------------------------------------------------
 
     local fn toolStrip(s: ImageSession) -> View
         local zoomStep = fn(step: integer) -> nil
@@ -262,7 +228,6 @@ class ImageEditorState extends State
                 local tool = s.tool
                 s.press(x, y, button)
 
-                -- The picker changes a colour, which the colour column shows.
                 if tool == PaintTool.Picker then
                     self.setState(fn()
                     end)
@@ -360,8 +325,6 @@ class ImageEditorState extends State
         return column.padding(8.0).frame(width: 168.0).background(Palette.chrome)
     end
 
-    -- Open the colour picker for one of the two slots. A colour picked there
-    -- also joins the recent ones.
     local fn choose(title: string, current: integer, set: fn(integer) -> nil) -> nil
         local context = self.context()
 
@@ -375,8 +338,6 @@ class ImageEditorState extends State
         end
     end
 
-    -- "Left: [#FF8800]" — type a colour in hex. Six digits are opaque, eight
-    -- include alpha.
     local fn hexRow(label: string, argb: integer, set: fn(integer) -> nil) -> View
         return FormRow(
             label: label,
@@ -398,8 +359,6 @@ class ImageEditorState extends State
         )
     end
 
-    -- --- Actions --------------------------------------------------------------------
-
     local fn undo(s: ImageSession) -> nil
         if s.undo() then
             self.changed()
@@ -412,8 +371,6 @@ class ImageEditorState extends State
         end
     end
 
-    -- Step the zoom through whole magnifications. From "fit", start at
-    -- whatever fit worked out to.
     local fn changeZoom(s: ImageSession, step: integer) -> nil
         local current = s.zoom
         if current == 0 then
@@ -425,9 +382,6 @@ class ImageEditorState extends State
         end)
     end
 
-    -- The pixels changed: let the rest of the editor redraw (thumbnails, the
-    -- sprite's preview) — which also rebuilds this window, so undo and redo
-    -- light up.
     local fn changed() -> nil
         self.editor.spriteImageChanged()
     end

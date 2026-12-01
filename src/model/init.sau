@@ -1,8 +1,3 @@
--- model — the game's data model.
---
--- What a game *is*: its resources and how they are filed. No UI, no editor
--- state; everything above this layer depends on it, and it depends on nothing.
-
 export from Signal import *
 export from ResourceKind import *
 export from SpriteFrame import *

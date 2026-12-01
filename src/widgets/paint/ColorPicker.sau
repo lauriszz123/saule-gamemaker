@@ -11,31 +11,24 @@ from Hsv import *
 from ColorFields import *
 from Swatch import *
 
--- ============================================================================
--- openColorPicker
--- ============================================================================
---
--- Ask for any colour, not just one from a palette. Opens a modal picker over
--- everything and calls `onPick` with the colour chosen (`0xAARRGGBB`);
--- cancelling calls nothing.
---
---     openColorPicker(context, color: s.leftColor) do (argb: integer)
---         s.leftColor = argb
---     end
---
---   ┌─ Choose Colour ─────────────────────────────────────── × ┐
---   │ ┌──────────────────┐ ┌─┐  Old   New                     │
---   │ │                  │ │ │  ┌─────┬─────┐                 │
---   │ │                  │ │ │  └─────┴─────┘                 │
---   │ │  saturation →    │ │h│  Hex   [#F0B828]               │
---   │ │  ↓ brightness    │ │u│  Red   [240]                   │
---   │ │                  │ │e│  Green [184]                   │
---   │ │                  │ │ │  Blue  [ 40]                   │
---   │ └──────────────────┘ └─┘  Alpha [255]                   │
---   │ Opacity ░░░░░░░░░░░░░░░░░░░░▓▓▓▓▓▓▓▓                    │
---   │                                       [ OK ] [Cancel]    │
---   └──────────────────────────────────────────────────────────┘
-
+--- Asks the user for any colour in a modal picker.
+---
+--- The picker has a saturation and brightness square, a hue strip, an opacity
+--- bar, hex and R/G/B/A fields, and old and new swatches (click "Old" to go
+--- back). Enter or OK picks the colour. Escape, Cancel or the close button
+--- closes it without calling `onPick`.
+---
+--- ```saule
+--- openColorPicker(context, color: session.leftColor) do (argb: integer)
+---     session.leftColor = argb
+--- end
+--- ```
+---
+--- @param context Any build context in the window. Used to reach the overlay.
+--- @param title Text on the picker's title bar.
+--- @param color The colour to start from, as `0xAARRGGBB`.
+--- @param onPick Called with the chosen colour as `0xAARRGGBB`, after the picker has closed. Can be given as a trailing `do … end` block.
+--- @return A handle that can close the picker early, or `nil` if the context has no window yet.
 export fn openColorPicker(
     context: BuildContext,
     title: string = "Choose Colour",
@@ -74,16 +67,22 @@ export fn openColorPicker(
     return handle
 end
 
--- ============================================================================
--- ColorPickerDialog
--- ============================================================================
-
+--- The content of the colour picker: square, hue strip, fields, opacity bar, and OK and Cancel.
+---
+--- `openColorPicker` shows it in a modal overlay. Use this view directly only
+--- to host it somewhere else. The colour is kept as HSV in element state, so the
+--- hue survives while the colour passes through grey.
 export class ColorPickerDialog extends View
     title: string
     initial: integer
     onPick: fn(integer) -> nil
     onCancel: fn() -> nil
 
+    --- @param title Text on the title bar.
+    --- @param initial The colour to start from, as `0xAARRGGBB`. Also shown as "Old".
+    --- @param onPick Called with the chosen colour on OK or Enter.
+    --- @param onCancel Called on Cancel, the close button, or Escape.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         title: string,
         initial: integer,
@@ -100,9 +99,6 @@ export class ColorPickerDialog extends View
     end
 
     fn body(context: BuildContext) -> View
-        -- The colour is kept as HSV, not packed: a grey has no hue of its own,
-        -- and keeping the hue separately is what stops the square snapping
-        -- back to red whenever the colour passes through grey.
         local start = Hsv.fromArgb(self.initial)
         local hue = context.state("h", start.h)
         local sat = context.state("s", start.s)
@@ -112,8 +108,6 @@ export class ColorPickerDialog extends View
         local current = Hsv(hue.number(), sat.number(), val.number(), alpha.number())
         local argb = current.toArgb()
 
-        -- Take a whole new colour (typed, or the old one back) — keeping the
-        -- hue when the new colour is a grey and so has none.
         local adopt = fn(next: integer) -> nil
             local hsv = Hsv.fromArgb(next)
 
@@ -126,7 +120,6 @@ export class ColorPickerDialog extends View
             alpha.set(hsv.a)
         end
 
-        -- One 0–255 channel typed in, at bit `shift` of the packed colour.
         local channel = fn(shift: integer) -> fn(integer) -> nil
             return fn(n: integer)
                 local byte = Math.clamp(n, 0, 255)
@@ -244,13 +237,16 @@ export class ColorPickerDialog extends View
     end
 end
 
--- The colour the picker started from beside the one it has now. Clicking
--- the old half takes it back.
+--- The old colour beside the new one, each filling half the view. Clicking the old half reverts to it.
 export class ColorCompare extends View
     before: integer
     after: integer
     onRevert: fn() -> nil
 
+    --- @param before The original colour, as `0xAARRGGBB`, shown on the left.
+    --- @param after The current colour, as `0xAARRGGBB`, shown on the right.
+    --- @param onRevert Called when the left half is clicked.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(before: integer, after: integer, onRevert: fn() -> nil, key: string? = nil)
         self.super(key)
 

@@ -1,20 +1,17 @@
 from uikit import *
 from theme import Palette, Metrics
 
--- ============================================================================
--- ToolButton
--- ============================================================================
---
--- A square, icon-only button for the tool strip. Flat until the pointer is
--- over it, then outlined; darker while held down. Hovering shows `tooltip`.
---
---     ToolButton(glyph: Glyphs.run, tooltip: "Run the game", color: Palette.run) do
---         runGame()
---     end
---
--- With no action it is drawn greyed out and ignores clicks. `selected` draws
--- it held down — the tool currently in hand, a toggle that is on.
-
+--- A square, icon-only button for a `ToolStrip`.
+---
+--- Flat until hovered, then outlined, and darker while held. Hovering shows
+--- `tooltip`. With no action it is greyed out and ignores clicks. `selected`
+--- draws it held down, for the current tool or a toggle that is on.
+---
+--- ```saule
+--- ToolButton(glyph: Glyphs.run, tooltip: "Run the game", color: Palette.run) do
+---     runGame()
+--- end
+--- ```
 export class ToolButton extends View
     glyph: integer
     tooltip: string
@@ -22,6 +19,12 @@ export class ToolButton extends View
     selected: boolean
     action: (fn() -> nil)?
 
+    --- @param glyph Material Icons codepoint to show.
+    --- @param tooltip Text shown on hover. Empty for none.
+    --- @param color Icon tint. Defaults to the text colour.
+    --- @param selected Draws the button held down.
+    --- @param key Identity key for keeping element state across rebuilds.
+    --- @param action Run on click. `nil` greys the button out. Can be given as a trailing `do … end` block.
     fn init(
         glyph: integer,
         tooltip: string = "",

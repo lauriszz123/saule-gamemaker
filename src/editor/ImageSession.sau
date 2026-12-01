@@ -1,24 +1,5 @@
 from shine import Image
 
--- ============================================================================
--- ImageSession
--- ============================================================================
---
--- One image being painted on: the tool in hand, the two colours, the stroke
--- in progress, and undo / redo. The image editor window owns one of these
--- and forwards the pointer to it; everything the tools *do* happens here, so
--- the window is only a picture of this state.
---
--- Two colours, the way GameMaker has them: the left mouse button paints with
--- `leftColor`, the right button with `rightColor`. Colours are packed
--- `0xAARRGGBB`; `0` is fully transparent, which is what the eraser paints.
---
--- How shapes preview: pressing takes a snapshot of the image. Every drag
--- step puts the snapshot back and draws the shape afresh to where the
--- pointer is now, so the line or rectangle follows the pointer without
--- smearing. Releasing keeps the last one, and the snapshot becomes the undo
--- step.
-
 export enum PaintTool
     Pencil = "pencil",
     Eraser = "eraser",
@@ -50,15 +31,12 @@ export class ImageSession
     leftColor: integer
     rightColor: integer
 
-    -- 0 means "fit the window"; anything else is the magnification.
     zoom: integer
     showGrid: boolean
 
     local undoStack: Image[]
     local redoStack: Image[]
 
-    -- The stroke in progress: the button that started it, where it started
-    -- and where it last was, and the image as it was before it.
     local button: integer
     local startX: integer
     local startY: integer
@@ -91,15 +69,11 @@ export class ImageSession
         return self.button != 0
     end
 
-    -- --- The pointer ------------------------------------------------------------
-
-    -- A button went down on pixel (x, y). Button 1 is left, 2 right.
     fn press(x: integer, y: integer, button: integer) -> nil
         if self.button != 0 then
             return
         end
 
-        -- The picker reads instead of writing, so it never needs undoing.
         if self.tool == PaintTool.Picker then
             self.pick(x, y, button)
 
@@ -116,7 +90,6 @@ export class ImageSession
         self.apply(x, y)
     end
 
-    -- The pointer moved to (x, y) with the button still down.
     fn drag(x: integer, y: integer) -> nil
         if self.button == 0 or (x == self.lastX and y == self.lastY) then
             return
@@ -127,8 +100,6 @@ export class ImageSession
         self.lastY = y
     end
 
-    -- The button came up. Returns whether the image changed, so the caller
-    -- knows to tell everyone else showing it.
     fn release() -> boolean
         if self.button == 0 then
             return false
@@ -148,8 +119,6 @@ export class ImageSession
 
         return true
     end
-
-    -- --- Undo ----------------------------------------------------------------------
 
     fn canUndo() -> boolean
         return #self.undoStack > 0
@@ -183,14 +152,11 @@ export class ImageSession
         return true
     end
 
-    -- Wipe the whole image to transparent, as one undoable step.
     fn clear() -> nil
         self.pushUndo(self.image.copy())
         self.redoStack = {}
         self.image.fillRect(0, 0, self.width, self.height, 0)
     end
-
-    -- --- Tools -----------------------------------------------------------------------
 
     local fn color() -> integer
         if self.tool == PaintTool.Eraser then
@@ -204,21 +170,17 @@ export class ImageSession
         return self.leftColor
     end
 
-    -- Paint what the current tool paints for the pointer now at (x, y).
     local fn apply(x: integer, y: integer) -> nil
         local color = self.color()
         local tool = self.tool
 
         if tool == PaintTool.Pencil or tool == PaintTool.Eraser then
-            -- A line from the last point, so a fast stroke has no gaps.
             self.image.drawLine(self.lastX, self.lastY, x, y, color)
         elseif tool == PaintTool.Fill then
-            -- Only on the press: dragging a bucket around would refill.
             if x == self.startX and y == self.startY then
                 self.image.floodFill(x, y, color)
             end
         else
-            -- Shapes are redrawn from the snapshot on every step.
             local before = self.before
             if before != nil then
                 self.image.replacePixels(before!)
@@ -254,7 +216,6 @@ export class ImageSession
         end
     end
 
-    -- The picker: take the colour under (x, y) into the button's slot.
     local fn pick(x: integer, y: integer, button: integer) -> nil
         if x < 0 or y < 0 or x >= self.width or y >= self.height then
             return

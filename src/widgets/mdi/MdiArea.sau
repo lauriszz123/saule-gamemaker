@@ -4,40 +4,31 @@ from theme import Palette, Metrics
 from MdiFrame import *
 from MdiWindow import *
 
--- ============================================================================
--- MdiArea
--- ============================================================================
---
--- The workspace: a backdrop with child windows floating over it, the way a
--- desktop "multiple document interface" works. Frames are drawn in list
--- order, so the last frame is the one on top.
---
---     MdiArea(
---         frames: frames,
---         geometry: fn(id) … end,          -- where a window is *right now*
---         relayout: handle,                -- poke it when one moved
---         onActivate: fn(id) … end,
---         onMove: fn(id, dx, dy) … end,
---         onFit: fn(id, rect) … end,       -- it had to move it to fit
---         …
---     )
---
--- Like the tree, it is controlled: it draws the frames it is given and
--- reports what the user did.
---
--- **Moving a window does not rebuild anything.** Which windows exist, their
--- titles and their contents come in as `frames` and change rarely; where each
--- one sits is asked of `geometry` at *layout* time. So a drag is: the owner
--- updates its numbers, calls `relayout.relayout()`, and the next frame places
--- the same window elements somewhere else. Rebuilding every editor inside
--- every window on each step of a drag is what made dragging chug.
---
--- **A window always fits.** When the area shrinks — the app's own window
--- was made smaller — a window that would end up out of sight is pulled
--- back in, and one bigger than the area is cut down to it. The area says
--- so through `onFit`, so the owner can keep the new place: otherwise the
--- next drag would start from where the window was before.
-
+--- A workspace of child windows floating over a backdrop (a multiple document interface).
+---
+--- Frames are drawn in list order, so the last one is on top. The area is
+--- controlled: it draws the frames it is given and reports what the user did.
+--- The caller updates its own data and passes new frames.
+---
+--- Moving a window doesn't need a rebuild. Pass `geometry` to say where each
+--- window is right now, and call `relayout.relayout()` after changing it. The
+--- area asks `geometry` again at layout time and moves the existing window
+--- elements, so the editors inside them aren't rebuilt on every drag step.
+---
+--- Windows always stay reachable. When the area shrinks, a window that would be
+--- out of sight is pulled back in, and one bigger than the area is cut down to
+--- it. `onFit` reports the new rectangle so the caller can store it.
+---
+--- ```saule
+--- MdiArea(
+---     frames: frames,
+---     geometry: (id: string) => workspace.rectOf(id),
+---     relayout: relayoutHandle,
+---     onActivate: (id: string) => workspace.focus(id),
+---     onMove: (id: string, dx: float, dy: float) => workspace.move(id, dx, dy),
+---     onFit: (id: string, rect: Rect) => workspace.place(id, rect)
+--- )
+--- ```
 export class MdiArea extends View
     frames: MdiFrame[]
     geometry: (fn(string) -> Rect?)?
@@ -51,6 +42,18 @@ export class MdiArea extends View
     onBackdropMenu: fn(float, float) -> nil
     onFit: fn(string, Rect) -> nil
 
+    --- @param frames One description per window, bottom to top.
+    --- @param geometry Returns a window's current rectangle by id, read at layout time. Return `nil`, or leave this out, to use the frame's own `x`, `y`, `width` and `height`.
+    --- @param relayout Handle to call after `geometry` changes, so the windows are placed again without a rebuild.
+    --- @param onActivate Called with a window's id when it is pressed anywhere. Usually brings it to the front.
+    --- @param onMove Called while a title bar is dragged, with the window id and how far it moved.
+    --- @param onResize Called while a resize grip is dragged, with the window id and how much the size changed.
+    --- @param onMinimize Called when a window's minimise button is clicked.
+    --- @param onMaximize Called when a window's maximise or restore button is clicked, or its title bar is double-clicked.
+    --- @param onClose Called when a window's close button is clicked.
+    --- @param onBackdropMenu Called on right-click on the empty backdrop, with the pointer position in window coordinates.
+    --- @param onFit Called with a window's id and new rectangle when the area had to move or shrink it to keep it visible.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         frames: MdiFrame[],
         geometry: (fn(string) -> Rect?)? = nil,
@@ -122,25 +125,26 @@ export class MdiArea extends View
     end
 end
 
--- ============================================================================
--- MdiRelayout
--- ============================================================================
---
--- The handle an owner keeps to say "a window moved — place them again". The
--- area hands its layout element to it; `relayout` marks that element for
--- layout and asks for a repaint, which is all a move needs.
-
+--- A handle the owner of an `MdiArea` keeps, to ask for the windows to be placed again after one moved.
+---
+--- Create one, pass it to the area as `relayout`, and call `relayout()` after
+--- changing what `geometry` returns.
 export class MdiRelayout
     local element: Element?
 
+    --- Creates a handle that isn't attached to an area yet.
     fn init()
         self.element = nil
     end
 
+    --- Connects the handle to the layout element it relays out. `MdiLayout` calls this, so callers don't need to.
+    ---
+    --- @param element The element to mark for layout.
     fn attach(element: Element) -> nil
         self.element = element
     end
 
+    --- Marks the area for layout and requests a repaint. Does nothing before the area has been laid out once.
     fn relayout() -> nil
         local element = self.element
 
@@ -151,14 +155,11 @@ export class MdiRelayout
     end
 end
 
--- ============================================================================
--- MdiLayout
--- ============================================================================
---
--- Places the backdrop and the windows. A render view rather than a `ZStack`
--- of `Positioned`s because a `Positioned` bakes its numbers in when it is
--- built; this reads them when it lays out.
-
+--- Places an `MdiArea`'s backdrop and windows.
+---
+--- Unlike a `ZStack` of `Positioned` views, it reads each window's position at
+--- layout time, so windows can move without a rebuild. Minimised windows line up
+--- along the bottom edge and maximised ones fill the area.
 export class MdiLayout extends View
     frames: MdiFrame[]
     children: View[]
@@ -166,6 +167,13 @@ export class MdiLayout extends View
     relayout: MdiRelayout?
     onFit: fn(string, Rect) -> nil
 
+    --- @param frames The window descriptions, in the same order as `windows`.
+    --- @param backdrop The view that fills the area behind the windows.
+    --- @param windows One view per frame.
+    --- @param geometry Returns a window's current rectangle by id. Falls back to the frame's own rectangle.
+    --- @param relayout Handle that gets attached to this layout's element.
+    --- @param onFit Called when a window had to be moved or shrunk to fit.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         frames: MdiFrame[],
         backdrop: View,
@@ -199,21 +207,17 @@ export class MdiLayout extends View
 
         local size = constraints.biggest()
 
-        -- The backdrop fills the area.
         local backdrop = el.childAt(1)
         if backdrop != nil then
             backdrop!.layout(Constraints.tight(size))
             backdrop!.offset = Offset.zero()
         end
 
-        -- The area changed size since last time (or this is the first
-        -- time): every window is pulled fully inside it, not just in reach.
         local scratch = el.data.scratch
         local resized = size.width != (scratch.width as float?) or size.height != (scratch.height as float?)
         scratch.width = size.width
         scratch.height = size.height
 
-        -- Minimised windows line up along the bottom edge, left to right.
         local parked = 0
 
         for i = 1, #self.frames do
@@ -267,11 +271,15 @@ export class MdiLayout extends View
         return live ?? Rect(frame.x, frame.y, frame.width, frame.height)
     end
 
-    -- How much of a window's title bar is always left on screen.
+    --- How much of a window's title bar, in logical pixels, always stays on screen.
     static reach: float = 60.0
 
-    -- `rect` made to fit in `area`: no bigger than it, and with enough of
-    -- its title bar showing to grab. With `inside`, all of it in the area.
+    --- Fits a window's rectangle to an area.
+    ---
+    --- @param rect The window's rectangle.
+    --- @param area The size of the area.
+    --- @param inside `true` to keep the whole window inside. `false` only keeps `reach` of its title bar visible.
+    --- @return `rect`, shrunk to the area and moved as needed. Unchanged if the area is empty.
     static fn fit(rect: Rect, area: Size, inside: boolean) -> Rect
         if area.width <= 0.0 or area.height <= 0.0 then
             return rect
@@ -293,15 +301,19 @@ export class MdiLayout extends View
         return Rect(x, y, width, height)
     end
 
+    --- Whether two rectangles have the same position and size.
+    ---
+    --- @param a First rectangle.
+    --- @param b Second rectangle.
+    --- @return `true` when every field matches.
     static fn same(a: Rect, b: Rect) -> boolean
         return a.x == b.x and a.y == b.y and a.width == b.width and a.height == b.height
     end
 end
 
--- The empty workspace: one flat colour. It used to carry a diagonal hatch,
--- but that was some sixty antialiased lines across the whole area on every
--- repaint — a third of each frame's paint time while dragging.
+--- The empty workspace behind the windows: a flat `Palette.workspace` fill.
 export class Backdrop extends View
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(key: string? = nil)
         self.super(key)
     end

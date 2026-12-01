@@ -1,16 +1,16 @@
 from uikit import Color
 
--- ============================================================================
--- MenuEntry
--- ============================================================================
---
--- One row of a menu: a label, the shortcut shown beside it, an optional glyph
--- and the action it runs. An entry with no action is drawn greyed out and
--- can't be chosen, which is how "not built yet" shows in the menus.
---
---     MenuEntry("Save", shortcut: "Ctrl+S", action: () => save())
---     MenuEntry.separator()
-
+--- One row of a menu: a label, a shortcut hint, an optional glyph, and the action it runs.
+---
+--- An entry with no `action`, or with `enabled: false`, is greyed out and can't
+--- be chosen. The shortcut is only a hint shown beside the label. Binding the key
+--- is up to the caller.
+---
+--- ```saule
+--- MenuEntry("Save", shortcut: "Ctrl+S", glyph: Glyphs.save, action: save)
+--- MenuEntry("Show Grid", checked: grid, action: toggleGrid)
+--- MenuEntry.separator()
+--- ```
 export class MenuEntry
     label: string
     shortcut: string
@@ -21,6 +21,14 @@ export class MenuEntry
     checked: boolean
     separator: boolean
 
+    --- @param label The row's text.
+    --- @param shortcut Key hint shown at the right edge, such as `"Ctrl+S"`. Display only.
+    --- @param glyph Material Icons codepoint shown in the left gutter.
+    --- @param glyphColor Tint for `glyph`. Defaults to the text colour.
+    --- @param enabled `false` greys the entry out even when it has an action.
+    --- @param checked Shows a tick in the gutter in place of `glyph`.
+    --- @param separator Makes this row a grooved divider line. Prefer `MenuEntry.separator()`.
+    --- @param action Run when the entry is chosen, after the menu has closed. `nil` greys the entry out.
     fn init(
         label: string = "",
         shortcut: string = "",
@@ -41,12 +49,16 @@ export class MenuEntry
         self.separator = separator
     end
 
-    -- The thin grooved line between groups of entries.
+    --- A grooved divider line between groups of entries.
+    ---
+    --- @return An entry that draws as a separator and can't be chosen.
     static fn separator() -> MenuEntry
         return MenuEntry(separator: true)
     end
 
-    -- Can this row be chosen right now?
+    --- Whether the entry can be chosen now.
+    ---
+    --- @return `true` when it is enabled, has an action, and is not a separator.
     fn isActive() -> boolean
         return self.enabled and self.action != nil and not self.separator
     end

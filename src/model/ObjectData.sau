@@ -1,36 +1,20 @@
 from EventKind import *
 from ObjectEvent import *
 
--- ============================================================================
--- ObjectData
--- ============================================================================
---
--- What an object is: the sprite it shows, a few flags, its parent, and its
--- events, each with the code that runs when it happens.
---
--- Other resources are referred to by id, never by name — so renaming a
--- sprite can't break an object using it — and 0 means "none".
-
 export class ObjectData
     spriteId: integer
 
-    -- The sprite whose shape is used for collisions; 0 means the object's
-    -- own sprite.
     maskId: integer
 
-    -- The object this one inherits events from.
     parentId: integer
 
     visible: boolean
     solid: boolean
 
-    -- Stays alive from one room into the next.
     persistent: boolean
 
-    -- Drawing order: higher depths are drawn first, so further back.
     depth: integer
 
-    -- Always sorted (see `ObjectEvent.before`).
     events: ObjectEvent[]
 
     local nextEventId: integer
@@ -57,7 +41,6 @@ export class ObjectData
         return nil
     end
 
-    -- The event (kind, detail, target), if the object has it.
     fn slot(kind: EventKind, detail: string, target: integer) -> ObjectEvent?
         for event in self.events do
             if event.isSlot(kind, detail, target) then
@@ -68,8 +51,6 @@ export class ObjectData
         return nil
     end
 
-    -- Give the event an id and file it in its place. The caller checks
-    -- first that the object doesn't already have it.
     fn add(event: ObjectEvent) -> ObjectEvent
         event.id = self.nextEventId
         self.nextEventId += 1
@@ -92,14 +73,10 @@ export class ObjectData
         return false
     end
 
-    -- Put the list back in order — after an event was renamed or changed.
     fn sort() -> nil
         Table.sort(self.events, (a: ObjectEvent, b: ObjectEvent) => a.before(b))
     end
 
-    -- A resource was deleted: stop referring to it. Collisions with it go
-    -- altogether, since there's nothing left to collide with. Returns the
-    -- ids of the events removed.
     fn forget(resourceId: integer) -> integer[]
         if self.spriteId == resourceId then
             self.spriteId = 0
@@ -128,12 +105,9 @@ export class ObjectData
     end
 end
 
--- An event an object has from a parent (or grandparent…) and doesn't
--- replace with one of its own.
 export class InheritedEvent
     event: ObjectEvent
 
-    -- The object it is defined on.
     ownerId: integer
 
     fn init(event: ObjectEvent, ownerId: integer)

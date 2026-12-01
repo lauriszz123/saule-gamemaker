@@ -1,5 +1,3 @@
--- views/editors — what goes inside each kind of editor window.
-
 export from ResourceEditor import *
 export from SpriteRegions import *
 export from SpriteEditor import *

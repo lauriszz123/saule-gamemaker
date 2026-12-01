@@ -4,23 +4,6 @@ from theme import Palette
 from widgets.preview.Checkerboard import *
 from Hsv import *
 
--- ============================================================================
--- Colour fields
--- ============================================================================
---
--- The three draggable areas of a colour picker:
---
---   SaturationValueField  the square: left→right is saturation, top→bottom
---                         is brightness, for the current hue
---   HueBar                the rainbow strip that picks the hue
---   AlphaBar              how see-through, over a checkerboard
---
--- Each one reports a new value while the button is held, from the press
--- onward, clamped to its range — so dragging past the edge pins the value at
--- the end instead of losing the drag.
-
--- The shared drag: press inside to start, and every move until release
--- reports the pointer, in the view's own coordinates.
 class DragTracker
     static fn handle(
         el: Element,
@@ -57,7 +40,6 @@ local fn unit(value: float) -> float
     return Math.clamp(value, 0.0, 1.0)
 end
 
--- A ring, dark inside light, so the marker shows on any colour.
 local fn marker(x: float, y: float) -> nil
     Graphics.setLineWidth(1.5)
     Color.rgba(0, 0, 0, 0.8).apply()
@@ -66,12 +48,22 @@ local fn marker(x: float, y: float) -> nil
     Graphics.circle("line", x, y, 4.0)
 end
 
+--- The square of a colour picker for the current hue: saturation increases left to right and brightness decreases top to bottom.
+---
+--- It fills the room it is given and marks the current colour with a ring. From
+--- a press inside until release, every move reports new values, clamped to the
+--- square, so dragging past the edge keeps the value at the limit.
 export class SaturationValueField extends View
     hue: float
     saturation: float
     value: float
     onChange: fn(float, float) -> nil
 
+    --- @param hue Hue whose square to show, `0.0` to `1.0`.
+    --- @param saturation Current saturation, `0.0` to `1.0`. Sets the marker's x position.
+    --- @param value Current brightness, `0.0` to `1.0`. Sets the marker's y position.
+    --- @param onChange Called while dragging with the new saturation and value.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(
         hue: float,
         saturation: float,
@@ -96,7 +88,6 @@ export class SaturationValueField extends View
         local h = el.size.height
         local r: float, g: float, b: float = Hsv.pureHue(self.hue)
 
-        -- White to the pure hue across, then clear to black down over it.
         Graphics.setLinearGradient(x, y, x + w, y, {0.0, 1.0, 1.0, 1.0, 1.0, 1.0, r, g, b, 1.0})
         Graphics.rectangle("fill", x, y, w, h)
         Graphics.setLinearGradient(
@@ -126,10 +117,17 @@ export class SaturationValueField extends View
     end
 end
 
+--- The vertical rainbow strip of a colour picker, red at the top and back to red at the bottom.
+---
+--- It fills the room it is given and marks the current hue with a bar. Dragging
+--- reports the hue under the pointer, clamped to the strip.
 export class HueBar extends View
     hue: float
     onChange: fn(float) -> nil
 
+    --- @param hue Current hue, `0.0` to `1.0`.
+    --- @param onChange Called while dragging with the new hue.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(hue: float, onChange: fn(float) -> nil, key: string? = nil)
         self.super(key)
 
@@ -145,7 +143,6 @@ export class HueBar extends View
         local w = el.size.width
         local h = el.size.height
 
-        -- Red, yellow, green, cyan, blue, magenta, and back to red.
         Graphics.setLinearGradient(
             x,
             y,
@@ -196,7 +193,6 @@ export class HueBar extends View
         Graphics.setLineWidth(1.0)
         Graphics.rectangle("line", x + 0.5, y + 0.5, w - 1.0, h - 1.0)
 
-        -- An arrow-ish bar across at the current hue.
         local at = y + self.hue * h
         Color.rgba(0, 0, 0, 0.85).apply()
         Graphics.rectangle("fill", x - 3.0, at - 2.0, w + 6.0, 4.0)
@@ -211,12 +207,20 @@ export class HueBar extends View
     end
 end
 
+--- A horizontal opacity bar, fading from transparent on the left to the full colour on the right, over a checkerboard.
+---
+--- It fills the room it is given and marks the current alpha. Dragging reports
+--- the alpha under the pointer, clamped to the bar.
 export class AlphaBar extends View
-    -- The colour being made, without its alpha.
+    --- The colour being edited, without its alpha.
     opaque: integer
     alpha: float
     onChange: fn(float) -> nil
 
+    --- @param opaque The colour to fade, as `0xAARRGGBB`. Its alpha byte is ignored.
+    --- @param alpha Current alpha, `0.0` to `1.0`.
+    --- @param onChange Called while dragging with the new alpha.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(opaque: integer, alpha: float, onChange: fn(float) -> nil, key: string? = nil)
         self.super(key)
 

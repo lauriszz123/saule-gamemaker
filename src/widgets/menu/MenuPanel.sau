@@ -3,18 +3,17 @@ from theme import Palette, Metrics, Glyphs
 from widgets.common import *
 from MenuEntry import *
 
--- ============================================================================
--- MenuPanel
--- ============================================================================
---
--- The drop-down box itself: a column of entry rows in a bordered, shadowed
--- panel. It knows nothing about where it is shown — `openMenuPopup` puts it
--- on screen, for the menu bar and for right-click menus alike.
-
+--- The drop-down box of a menu: a column of entry rows in a bordered, shadowed panel.
+---
+--- It doesn't place itself on screen. `openMenuPopup` does that, for menu-bar
+--- drop-downs and right-click menus alike.
 export class MenuPanel extends View
     entries: MenuEntry[]
     onChosen: fn(MenuEntry) -> nil
 
+    --- @param entries The rows, top to bottom. Separators draw as grooved lines.
+    --- @param onChosen Called with the entry the user clicked. Only active entries can be chosen.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(entries: MenuEntry[], onChosen: fn(MenuEntry) -> nil, key: string? = nil)
         self.super(key)
 
@@ -22,8 +21,12 @@ export class MenuPanel extends View
         self.onChosen = onChosen
     end
 
-    -- Height of the panel, worked out from the entries rather than measured,
-    -- so the popup can keep itself on screen before it is laid out.
+    --- The height a panel of these entries will have, computed without laying it out.
+    ---
+    --- Lets a popup keep itself on screen before it is built.
+    ---
+    --- @param entries The rows the panel will show.
+    --- @return The panel height in logical pixels.
     static fn heightOf(entries: MenuEntry[]) -> float
         local height = 6.0
 
@@ -59,11 +62,14 @@ export class MenuPanel extends View
     end
 end
 
--- One row: [check or glyph] label ............ shortcut
+--- One row of a `MenuPanel`: a tick or glyph, the label, and the shortcut on the right. Highlights on hover when active.
 export class MenuEntryRow extends View
     entry: MenuEntry
     onChosen: fn(MenuEntry) -> nil
 
+    --- @param entry What the row shows.
+    --- @param onChosen Called with `entry` when it is clicked, if the entry is active.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(entry: MenuEntry, onChosen: fn(MenuEntry) -> nil, key: string? = nil)
         self.super(key)
 
@@ -82,8 +88,6 @@ export class MenuEntryRow extends View
             ink = Palette.textDisabled
         end
 
-        -- The gutter on the left holds a tick for a checked entry, otherwise
-        -- the entry's own glyph, otherwise nothing.
         local gutter: View = Frame(width: 26.0)
 
         if entry.checked then

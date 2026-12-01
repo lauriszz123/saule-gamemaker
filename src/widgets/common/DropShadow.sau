@@ -2,23 +2,24 @@ from shine import Graphics
 from uikit import *
 from theme import Palette
 
--- ============================================================================
--- DropShadow
--- ============================================================================
---
--- A soft shadow under a floating thing — a menu, an editor window. There is
--- no blur in the renderer, so it is a few translucent one-pixel rings, each
--- one further out and fainter, offset down and right.
---
--- Only the rings are painted, never the area under the child: the child is
--- opaque and hides it anyway. Filling whole stacked rectangles instead cost
--- four full-window alpha blends per window — the single most expensive thing
--- on screen while dragging.
-
+--- A soft shadow under a floating child, such as a menu or an editor window.
+---
+--- The renderer has no blur, so the shadow is a few translucent one-pixel rings,
+--- each further out and fainter, offset 2 px right and 3 px down. Only the rings
+--- are painted, never the area under the child, so the child should be opaque.
+---
+--- ```saule
+--- DropShadow(child: panel)
+--- DropShadow(child: window, spread: 6)
+--- ```
 export class DropShadow extends SingleChildView
     spread: integer
     color: Color?
 
+    --- @param child The view that casts the shadow.
+    --- @param spread How many rings to draw, in pixels. Wider is softer.
+    --- @param color The darkest ring's colour. Its alpha is multiplied per ring. Defaults to `Palette.shadow`.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(child: View? = nil, spread: integer = 4, color: Color? = nil, key: string? = nil)
         self.super(child, key)
 
@@ -32,23 +33,15 @@ export class DropShadow extends SingleChildView
         local h = el.size.height
         local spread = self.spread as float
 
-        -- Light from the top-left: the shadow is the child's own rectangle
-        -- moved down and right by this much.
         local ox = 2.0
         local oy = 3.0
         local left = x + ox
         local top = y + oy
 
-        -- Where the moved rectangle sticks out past the child — a sliver
-        -- down the right and along the bottom — it is at its darkest. These
-        -- have to be painted too, or a light gap opens between the window
-        -- and its shadow.
         Graphics.setColor(base.r, base.g, base.b, base.a * spread)
         Graphics.rectangle("fill", x + w, top, ox, h)
         Graphics.rectangle("fill", left, y + h, w - ox, oy)
 
-        -- Then rings outward, each fainter: ring `d` gets the darkness the
-        -- old stacked rectangles reached at that distance.
         for i = 1, self.spread do
             local d = i as float
 

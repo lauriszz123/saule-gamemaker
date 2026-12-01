@@ -4,23 +4,27 @@ from theme import Metrics
 from MenuEntry import *
 from MenuPanel import *
 
--- ============================================================================
--- openMenuPopup
--- ============================================================================
---
--- Show a list of entries as a floating menu with its top-left at (x, y), in
--- window coordinates. The menu bar opens its drop-downs through this, and so
--- does every right-click menu.
---
---     openMenuPopup(context, x, y, entries)
---
--- Clicking outside, or Escape, closes it. Choosing an entry closes it first
--- and *then* runs the action, so an action that opens something of its own
--- (a dialog, another menu) isn't fighting this one for the screen.
---
--- `onDismiss` is told whenever the menu closes — chosen, clicked away or
--- escaped — which is how the menu bar knows to un-highlight its title.
-
+--- Shows a list of entries as a floating menu with its top-left corner at (`x`, `y`).
+---
+--- The menu is moved as needed to stay inside the window. Clicking outside it,
+--- or Escape, closes it. Choosing an entry closes the menu first and then runs
+--- the entry's action, so an action that opens a dialog or another menu doesn't
+--- compete with this one.
+---
+--- ```saule
+--- openMenuPopup(context, x, y, {
+---     MenuEntry("Rename", action: rename),
+---     MenuEntry("Delete", action: delete),
+--- })
+--- ```
+---
+--- @param context Any build context in the window. Used to reach the overlay.
+--- @param x Left edge of the menu, in window coordinates.
+--- @param y Top edge of the menu, in window coordinates.
+--- @param entries The rows to show.
+--- @param width Menu width in logical pixels.
+--- @param onDismiss Called whenever the menu closes, whether an entry was chosen, the user clicked away, or pressed Escape.
+--- @return A handle that can close the menu early, or `nil` if the context has no window yet.
 export fn openMenuPopup(
     context: BuildContext,
     x: float,
@@ -42,7 +46,6 @@ export fn openMenuPopup(
 
     local handle = OverlayHandle(overlay, entry)
 
-    -- Closed instantly, not faded: desktop menus snap shut.
     local close = fn()
         handle.close()
 
@@ -61,7 +64,6 @@ export fn openMenuPopup(
     end
 
     entry.builder = fn()
-        -- Keep the whole menu inside the window.
         local windowWidth: integer, windowHeight: integer = Window.getSize()
         local logicalWidth = Display.toLogical(windowWidth as float)
         local logicalHeight = Display.toLogical(windowHeight as float)

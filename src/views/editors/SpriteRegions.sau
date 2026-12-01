@@ -1,13 +1,6 @@
 from model import SpriteData, SpriteFrame
 from widgets import ImageRegion
 
--- ============================================================================
--- regionsOf
--- ============================================================================
---
--- A sprite's frames as the image regions the preview widgets draw. The
--- widgets don't know what a sprite is; this is the one place the two meet.
-
 export fn regionsOf(sprite: SpriteData) -> ImageRegion[]
     local regions: ImageRegion[] = {}
 

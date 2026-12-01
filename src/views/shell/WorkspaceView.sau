@@ -6,19 +6,6 @@ from widgets import *
 from views.editors import *
 from CommandEntry import *
 
--- ============================================================================
--- WorkspaceView
--- ============================================================================
---
--- The grey area right of the tree, where editor windows open. It turns the
--- workspace's documents into `MdiFrame`s, and the user's moves, resizes and
--- closes back into workspace calls.
---
--- Rebuilding happens through `MainWindow` when *which* windows there are
--- changes. A window merely moving is heard here, from `workspace.moved`, and
--- answered with a relayout of the window area alone — so dragging a window
--- costs a layout pass, not a rebuild of every editor on screen.
-
 export class WorkspaceView extends StatefulView
     editor: Editor
     commands: Commands
@@ -66,7 +53,6 @@ class WorkspaceState extends State
         local active = workspace.active()
         local frames: MdiFrame[] = {}
 
-        -- Frames are identified by string; this leads each back to its document.
         local ids: table<string, integer> = {}
 
         for document in workspace.documents do
@@ -95,8 +81,6 @@ class WorkspaceState extends State
             return ids[frameId] ?? 0
         end
 
-        -- Read at layout time, so a moved window is placed from where its
-        -- document is now, not where it was when this was built.
         local geometry = fn(frameId: string) -> Rect?
             local document = workspace.find(documentId(frameId))
 
@@ -147,7 +131,6 @@ class WorkspaceState extends State
         )
     end
 
-    -- The glyph a document's title bar shows.
     local fn glyphOf(document: Document) -> (integer, Color?)
         if document.kind == DocumentKind.GameInformation then
             return Glyphs.gameInfo, Palette.info

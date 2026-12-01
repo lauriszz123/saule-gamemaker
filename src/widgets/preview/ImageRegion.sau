@@ -1,17 +1,16 @@
 from shine import Image
 
--- ============================================================================
--- ImageRegion
--- ============================================================================
---
--- A rectangle of pixels inside an image: what an image preview draws. The
--- widgets take these rather than sprite frames, so they stay usable for
--- anything that shows part of an image — backgrounds, tiles, fonts.
---
--- The image's full size comes along too, because drawing a region needs it
--- and asking the image itself is unsafe in a file that also imports uikit,
--- which exports an unrelated *view* called `Image`.
-
+--- A rectangle of pixels inside an image, such as one frame of a sprite strip.
+---
+--- Preview widgets take these rather than sprite frames, so they work for any
+--- part of any image. The full image size is stored too, because drawing a
+--- region needs it, and querying the image in a file that also imports uikit
+--- picks up uikit's unrelated `Image` view.
+---
+--- ```saule
+--- ImageRegion(sheet, 32, 0, 16, 16, 128, 16)
+--- ImageRegion.whole(picture, 64, 64)
+--- ```
 export class ImageRegion
     picture: Image
     x: integer
@@ -21,6 +20,13 @@ export class ImageRegion
     pictureWidth: integer
     pictureHeight: integer
 
+    --- @param picture The loaded Shine image.
+    --- @param x Left edge of the region, in image pixels.
+    --- @param y Top edge of the region, in image pixels.
+    --- @param width Width of the region, in pixels.
+    --- @param height Height of the region, in pixels.
+    --- @param pictureWidth Width of the whole image, in pixels.
+    --- @param pictureHeight Height of the whole image, in pixels.
     fn init(
         picture: Image,
         x: integer,
@@ -39,7 +45,12 @@ export class ImageRegion
         self.pictureHeight = pictureHeight
     end
 
-    -- The whole of a `width` × `height` picture.
+    --- A region covering a whole image.
+    ---
+    --- @param picture The loaded Shine image.
+    --- @param width The image's width in pixels.
+    --- @param height The image's height in pixels.
+    --- @return A region from (0, 0) to (`width`, `height`).
     static fn whole(picture: Image, width: integer, height: integer) -> ImageRegion
         return ImageRegion(picture, 0, 0, width, height, width, height)
     end

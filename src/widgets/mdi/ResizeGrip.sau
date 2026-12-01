@@ -2,17 +2,12 @@ from shine import Graphics
 from uikit import *
 from theme import Palette
 
--- ============================================================================
--- ResizeGrip
--- ============================================================================
---
--- The ribbed corner at the bottom-right of a window. Dragging it reports how
--- far the corner should move, by the same "the grip travels with the drag"
--- rule the title bar uses.
-
+--- The ribbed corner at the bottom-right of a window. Dragging it reports how much the window should grow.
 export class ResizeGrip extends View
     onResize: fn(float, float) -> nil
 
+    --- @param onResize Called during a drag with the change in width and height since the last call.
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(onResize: fn(float, float) -> nil, key: string? = nil)
         self.super(key)
 
@@ -36,8 +31,9 @@ export class ResizeGrip extends View
     end
 end
 
--- Three short diagonal ribs in the corner.
+--- The three diagonal ribs drawn in a `ResizeGrip`, 14 × 14 px.
 export class GripMarks extends View
+    --- @param key Identity key for keeping element state across rebuilds.
     fn init(key: string? = nil)
         self.super(key)
     end

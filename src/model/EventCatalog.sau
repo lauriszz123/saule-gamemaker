@@ -1,16 +1,5 @@
 from EventKind import *
 
--- ============================================================================
--- EventCatalog
--- ============================================================================
---
--- The details an event can have: which step phase, which key, which mouse
--- or other event. Kept as lists, in the order they are offered, so the Add
--- Event dialog and an object's sorted event list agree on it.
---
--- A detail is stored by its `value` ("leftPressed", "space"), which is what
--- the game will match on when it runs; `title` is only what is shown.
-
 export class EventChoice
     value: string
     title: string
@@ -27,8 +16,6 @@ export class EventCatalog
     static local otherList: EventChoice[]? = nil
     static local keyList: EventChoice[]? = nil
 
-    -- The choices for a kind, or none for a kind that has no fixed list
-    -- (Create, Alarm, Collision, …).
     static fn choices(kind: EventKind) -> EventChoice[]
         if kind == EventKind.Step then
             return EventCatalog.steps()
@@ -43,7 +30,6 @@ export class EventCatalog
         return {}
     end
 
-    -- The first choice of a kind: what the dialog starts on.
     static fn first(kind: EventKind) -> string
         local list = EventCatalog.choices(kind)
 
@@ -58,7 +44,6 @@ export class EventCatalog
         return list[1].value
     end
 
-    -- Where a detail is in its kind's list, for sorting; 0 when it isn't.
     static fn position(kind: EventKind, detail: string) -> integer
         local list = EventCatalog.choices(kind)
 
@@ -71,7 +56,6 @@ export class EventCatalog
         return 0
     end
 
-    -- How a detail is shown: "Left Pressed" for "leftPressed".
     static fn titleOf(kind: EventKind, detail: string) -> string
         for choice in EventCatalog.choices(kind) do
             if choice.value == detail then
@@ -139,7 +123,6 @@ export class EventCatalog
         return otherList!
     end
 
-    -- Keys by the names the window reports them under.
     static fn keys() -> EventChoice[]
         if keyList == nil then
             local list: EventChoice[] = {

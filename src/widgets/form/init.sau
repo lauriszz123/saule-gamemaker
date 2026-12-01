@@ -1,5 +1,3 @@
--- widgets/form — the controls inside editor windows.
-
 export from Field import *
 export from NumberField import *
 export from TextArea import *

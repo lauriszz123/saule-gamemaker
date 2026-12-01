@@ -2,23 +2,25 @@ from uikit import *
 from util import Parse
 from Field import *
 
--- ============================================================================
--- NumberField
--- ============================================================================
---
--- A `Field` for whole numbers. It reports a new value only when the text
--- reads as one, so a half-typed "-" or an empty box never reaches the model
--- as garbage.
---
---     NumberField(value: sprite.originX) do (x: integer)
---         editor.setSpriteOrigin(id, x, sprite.originY)
---     end
-
+--- A `Field` for whole numbers.
+---
+--- It reports a new value only when the text parses as an integer, so a
+--- half-typed `-` or an empty box never reaches the caller.
+---
+--- ```saule
+--- NumberField(value: sprite.originX, width: 60.0) do (x: integer)
+---     editor.setSpriteOrigin(id, x, sprite.originY)
+--- end
+--- ```
 export class NumberField extends View
     value: integer
     width: float?
     onChanged: (fn(integer) -> nil)?
 
+    --- @param value The number to show.
+    --- @param width Fixed width in logical pixels. `nil` fills the room it is given.
+    --- @param key Identity key for keeping element state across rebuilds.
+    --- @param onChanged Called with the parsed number after each edit that leaves a valid integer. Can be given as a trailing `do … end` block.
     fn init(
         value: integer = 0,
         width: float? = nil,

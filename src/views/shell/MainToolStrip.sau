@@ -4,14 +4,6 @@ from editor import *
 from theme import *
 from widgets import *
 
--- ============================================================================
--- MainToolStrip
--- ============================================================================
---
--- The tool buttons under the menu bar, in the classic order:
---
---   file | build | run | one "create" button per resource kind | game-wide | help
-
 export class MainToolStrip extends View
     commands: Commands
 
@@ -53,8 +45,6 @@ export class MainToolStrip extends View
         end
     end
 
-    -- A tool button that runs `command`, with its label and shortcut as the
-    -- tooltip.
     local fn button(command: Command, glyph: integer, color: Color?) -> View
         local tip = command.label
         local keys = command.shortcutLabel()

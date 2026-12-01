@@ -5,18 +5,12 @@ from MdiFrame import *
 from MdiTitleBar import *
 from ResizeGrip import *
 
--- ============================================================================
--- MdiWindow
--- ============================================================================
---
--- A child window inside the workspace: title bar on top, content below, a
--- resize grip in the corner, a frame and a shadow round the whole thing.
---
--- Only the focused window is drawn at full strength; the others are washed
--- out (see `Tint`). A press *anywhere* in the window brings it to the front — including on a
--- control inside it, which still gets the press as well. That is what the
--- `PressWatcher` round the outside is for.
-
+--- One child window of an `MdiArea`: title bar, content, a resize grip in the corner, and a border and shadow.
+---
+--- An inactive window is washed out with `Tint` but stays usable. A press
+--- anywhere in it, including on a control inside, calls `onActivate` and still
+--- reaches the control. Minimised, the window is only its title bar. Maximised,
+--- it has no grip.
 export class MdiWindow extends View
     frame: MdiFrame
     onActivate: fn() -> nil
@@ -26,6 +20,14 @@ export class MdiWindow extends View
     onMaximize: fn() -> nil
     onClose: fn() -> nil
 
+    --- @param frame What to show and in which state.
+    --- @param onActivate Called on any press inside the window.
+    --- @param onMove Called while the title bar is dragged, with how far to move.
+    --- @param onResize Called while the grip is dragged, with how much the size changes.
+    --- @param onMinimize Called when the minimise button is clicked.
+    --- @param onMaximize Called when the maximise or restore button is clicked, or the title bar is double-clicked.
+    --- @param onClose Called when the close button is clicked.
+    --- @param key Identity key. Use the frame's id so the window keeps its state when frames are reordered.
     fn init(
         frame: MdiFrame,
         onActivate: fn() -> nil,
@@ -63,13 +65,10 @@ export class MdiWindow extends View
             onClose: self.onClose
         )
 
-        -- Minimised, a window is only its title bar.
         if frame.minimized then
             return self.framed(bar)
         end
 
-        -- A window that isn't focused is washed out, but stays live: hovering
-        -- its visible parts still highlights them.
         local wash: Color? = nil
         if not frame.active then
             wash = Palette.inactiveWash
@@ -105,7 +104,6 @@ export class MdiWindow extends View
         return self.framed(withGrip)
     end
 
-    -- Border, shadow, and bring-to-front on press.
     local fn framed(inner: View) -> View
         local edge = Palette.windowFrame
         if not self.frame.active then
